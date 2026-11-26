@@ -17,9 +17,21 @@
 
     <!-- Vue lecteur : pochette + infos + progression + contrôles (fixe, non défilable) -->
     <div v-show="!pureMode" class="view player-view">
-      <!-- 封面 -->
-      <div class="cover-wrap">
-        <PlayerCover :no-lyric="true" />
+      <!-- 封面 (swipe gauche/droite = morceau suivant/précédent, façon Spotify) -->
+      <div
+        class="cover-wrap"
+        @pointerdown="onSwipeStart"
+        @pointermove="onSwipeMove"
+        @pointerup="onSwipeEnd"
+        @pointercancel="onSwipeEnd"
+      >
+        <div
+          class="cover-slide"
+          :class="{ animating: swipeAnimating }"
+          :style="{ transform: `translateX(${swipeOffset}px)` }"
+        >
+          <PlayerCover :no-lyric="true" />
+        </div>
       </div>
 
       <div class="info-group">
@@ -159,6 +171,84 @@ const hasLyric = computed(() => musicStore.isHasLrc && musicStore.playSong.type 
 /** Mode « paroles » (même drapeau que le bouton du PC), actif seulement si la piste a des paroles */
 const pureMode = computed(() => hasLyric.value && statusStore.pureLyricMode);
 
+// ---- Swipe horizontal sur la pochette : précédent / suivant (façon Spotify) ----
+const swipeOffset = ref(0);
+const swipeAnimating = ref(false);
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeActive = false;
+let swipeHorizontal = false;
+
+const onSwipeStart = (e: PointerEvent) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  swipeStartX = e.clientX;
+  swipeStartY = e.clientY;
+  swipeActive = true;
+  swipeHorizontal = false;
+  swipeAnimating.value = false;
+  swipeOffset.value = 0;
+  try {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  } catch {
+    // capture non supportée
+  }
+};
+
+const onSwipeMove = (e: PointerEvent) => {
+  if (!swipeActive) return;
+  const dx = e.clientX - swipeStartX;
+  const dy = e.clientY - swipeStartY;
+  if (!swipeHorizontal) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    if (Math.abs(dx) <= Math.abs(dy)) {
+      // geste vertical : on laisse passer (pas de changement de piste)
+      swipeActive = false;
+      swipeOffset.value = 0;
+      return;
+    }
+    swipeHorizontal = true;
+  }
+  swipeOffset.value = dx;
+};
+
+const snapSwipeBack = () => {
+  swipeAnimating.value = true;
+  swipeOffset.value = 0;
+  window.setTimeout(() => {
+    swipeAnimating.value = false;
+  }, 300);
+};
+
+const onSwipeEnd = () => {
+  if (!swipeActive) return;
+  swipeActive = false;
+  if (!swipeHorizontal) {
+    swipeOffset.value = 0;
+    return;
+  }
+  const dx = swipeOffset.value;
+  const threshold = Math.min(110, Math.max(55, window.innerWidth * 0.22));
+  if (Math.abs(dx) <= threshold) {
+    snapSwipeBack();
+    return;
+  }
+  // gauche -> suivant, droite -> précédent
+  const dir = dx < 0 ? "next" : "prev";
+  player.nextOrPrev(dir);
+  // la nouvelle pochette arrive du côté opposé puis se replace au centre
+  swipeAnimating.value = false;
+  swipeOffset.value = dir === "next" ? window.innerWidth : -window.innerWidth;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      swipeAnimating.value = true;
+      swipeOffset.value = 0;
+      window.setTimeout(() => {
+        swipeAnimating.value = false;
+      }, 340);
+    });
+  });
+};
+
 // État de téléchargement (natif uniquement)
 const isCurrentDownloaded = ref(false);
 const canDownloadCurrent = computed(
@@ -259,6 +349,19 @@ const handleDownloadClick = async () => {
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+
+      .cover-slide {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        will-change: transform;
+        &.animating {
+          transition: transform 0.3s cubic-bezier(0.34, 1.1, 0.64, 1);
+        }
+      }
 
       :deep(.player-cover) {
         width: min(84vw, 50vh);
