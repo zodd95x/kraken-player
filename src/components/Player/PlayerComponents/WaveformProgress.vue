@@ -9,13 +9,14 @@
     @pointercancel="onPointerUp"
     @contextmenu.prevent
   >
-    <div
-      v-for="(h, i) in bars"
-      :key="i"
-      class="bar"
-      :class="{ played: i <= activeIndex }"
-      :style="{ height: `${Math.round(h * 100)}%` }"
-    />
+    <!-- Couche « non jouée » -->
+    <div class="bars base">
+      <div v-for="(h, i) in bars" :key="i" class="bar" :style="{ height: `${h}%` }" />
+    </div>
+    <!-- Couche « jouée » : découpée au % exact -> avancée fluide (pas de saut de barre) -->
+    <div class="bars fill" :style="{ clipPath: `inset(0 ${100 - progressPercent}% 0 0)` }">
+      <div v-for="(h, i) in bars" :key="i" class="bar" :style="{ height: `${h}%` }" />
+    </div>
   </div>
 </template>
 
@@ -24,7 +25,7 @@ import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
 import { usePlayerController } from "@/core/player/PlayerController";
 import type { LyricLine } from "@applemusic-like-lyrics/lyric";
 
-withDefaults(defineProps<{ bars?: number }>(), { bars: 56 });
+const props = withDefaults(defineProps<{ bars?: number }>(), { bars: 96 });
 
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
@@ -35,13 +36,14 @@ const rootRef = ref<HTMLElement | null>(null);
 const isDragging = ref(false);
 const dragTime = ref(0);
 
-const barCount = 56;
+const barCount = computed(() => Math.max(24, props.bars));
 const duration = computed(() => statusStore.duration || 0);
 const currentTime = computed(() => (isDragging.value ? dragTime.value : statusStore.currentTime));
 const progress = computed(() =>
   duration.value > 0 ? Math.min(1, Math.max(0, currentTime.value / duration.value)) : 0,
 );
-const activeIndex = computed(() => Math.round(progress.value * (barCount - 1)));
+/** % lissé (float) utilisé par le clip-path -> avancée continue */
+const progressPercent = computed(() => progress.value * 100);
 
 /** PRNG déterministe (mulberry32) pour un rendu stable par morceau */
 const mulberry32 = (seed: number) => {
@@ -59,15 +61,16 @@ const mulberry32 = (seed: number) => {
  * déterministes par morceau, légèrement lissées pour un aspect réaliste.
  */
 const bars = computed(() => {
+  const count = barCount.value;
   const seed = Number(musicStore.playSong?.id) || 1;
   const rand = mulberry32(seed);
   const raw: number[] = [];
-  for (let i = 0; i < barCount; i++) raw.push(rand());
+  for (let i = 0; i < count; i++) raw.push(rand());
   return raw.map((value, i) => {
     const prev = raw[i - 1] ?? value;
     const next = raw[i + 1] ?? value;
     const smooth = (prev + value * 2 + next) / 4;
-    return 0.16 + smooth * 0.84;
+    return Math.round((0.16 + smooth * 0.84) * 100);
   });
 });
 
@@ -152,38 +155,42 @@ const seekTo = (value: number) => {
 
 <style scoped lang="scss">
 .waveform-progress {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  position: relative;
   width: 100%;
-  height: 40px;
-  padding: 0 2px;
+  height: 44px;
   cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 
-  .bar {
-    flex: 1 1 0;
-    min-width: 1px;
-    border-radius: 2px;
-    background-color: rgba(var(--main-cover-color), 0.22);
-    transition:
-      background-color 0.15s ease,
-      transform 0.15s ease;
+  .bars {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    pointer-events: none;
 
-    &.played {
+    .bar {
+      flex: 1 1 0;
+      min-width: 1px;
+      border-radius: 2px;
+    }
+  }
+
+  .base .bar {
+    background-color: rgba(var(--main-cover-color), 0.22);
+  }
+
+  .fill {
+    // découpe au % exact de lecture
+    will-change: clip-path;
+    .bar {
       background-color: rgb(var(--main-cover-color));
     }
   }
 
-  &:not(.dragging) .bar {
-    transition:
-      background-color 0.2s ease,
-      height 0.25s ease;
-  }
-
-  &.dragging .bar.played {
+  &.dragging .fill .bar {
     box-shadow: 0 0 6px rgba(var(--main-cover-color), 0.55);
   }
 }

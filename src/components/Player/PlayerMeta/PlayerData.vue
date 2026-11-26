@@ -36,6 +36,10 @@
         </n-popover>
       </n-flex>
     </div>
+    <!-- 额外操作(移动端 : sous le titre, sur leur propre ligne) -->
+    <div v-if="$slots['after-name']" class="after-name">
+      <slot name="after-name" />
+    </div>
     <!-- 别名 -->
     <span
       v-if="musicStore.playSong.alia && !settingStore.hideBracketedContent"

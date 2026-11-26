@@ -23,40 +23,41 @@
       </div>
 
       <div class="info-group">
-        <!-- 歌曲信息与操作 -->
+        <!-- 歌曲信息与操作 : titre seul sur sa ligne, icônes en dessous -->
         <div class="song-info-bar">
-          <div class="info-section">
-            <PlayerData :center="false" :light="false" class="mobile-data" />
-          </div>
-          <div class="info-actions">
-            <!-- 喜欢 -->
-            <div
-              v-if="musicStore.playSong.type !== 'radio'"
-              class="action-btn"
-              @click="toLikeSong(musicStore.playSong, !dataStore.isLikeSong(musicStore.playSong.id))"
-            >
-              <SvgIcon
-                :name="dataStore.isLikeSong(musicStore.playSong.id) ? 'Favorite' : 'FavoriteBorder'"
-                :size="26"
-                :class="{ liked: dataStore.isLikeSong(musicStore.playSong.id) }"
-              />
-            </div>
-            <!-- 添加到歌单 -->
-            <div
-              class="action-btn"
-              @click.stop="openPlaylistAdd([musicStore.playSong], !!musicStore.playSong.path)"
-            >
-              <SvgIcon name="AddList" :size="26" />
-            </div>
-            <!-- download -->
-            <div v-if="canDownloadCurrent" class="action-btn" @click.stop="handleDownloadClick">
-              <SvgIcon
-                :name="isCurrentDownloaded ? 'DownloadDone' : 'Download'"
-                :size="26"
-                :class="{ liked: isCurrentDownloaded }"
-              />
-            </div>
-          </div>
+          <PlayerData :center="false" :light="false" class="mobile-data">
+            <template #after-name>
+              <div class="info-actions">
+                <!-- 喜欢 -->
+                <div
+                  v-if="musicStore.playSong.type !== 'radio'"
+                  class="action-btn"
+                  @click="toLikeSong(musicStore.playSong, !dataStore.isLikeSong(musicStore.playSong.id))"
+                >
+                  <SvgIcon
+                    :name="dataStore.isLikeSong(musicStore.playSong.id) ? 'Favorite' : 'FavoriteBorder'"
+                    :size="26"
+                    :class="{ liked: dataStore.isLikeSong(musicStore.playSong.id) }"
+                  />
+                </div>
+                <!-- 添加到歌单 -->
+                <div
+                  class="action-btn"
+                  @click.stop="openPlaylistAdd([musicStore.playSong], !!musicStore.playSong.path)"
+                >
+                  <SvgIcon name="AddList" :size="26" />
+                </div>
+                <!-- download -->
+                <div v-if="canDownloadCurrent" class="action-btn" @click.stop="handleDownloadClick">
+                  <SvgIcon
+                    :name="isCurrentDownloaded ? 'DownloadDone' : 'Download'"
+                    :size="26"
+                    :class="{ liked: isCurrentDownloaded }"
+                  />
+                </div>
+              </div>
+            </template>
+          </PlayerData>
         </div>
 
         <!-- 进度(waveform / visualiseur) -->
@@ -247,8 +248,9 @@ const handleDownloadClick = async () => {
 
   // ---------- Vue lecteur ----------
   .player-view {
-    padding: 56px 22px 8px;
-    gap: 10px;
+    // padding bas un peu plus grand : remonte le bloc infos vers la pochette
+    padding: 56px 22px 26px;
+    gap: 8px;
 
     .cover-wrap {
       flex: 1 1 auto;
@@ -277,26 +279,37 @@ const handleDownloadClick = async () => {
 
       .song-info-bar {
         width: 100%;
-        display: flex;
-        justify-content: space-between;
-        margin-bottom: 14px;
-        .info-section {
-          flex: 1;
-          min-width: 0;
-          margin-right: 16px;
-          :deep(.mobile-data) {
-            width: 100%;
-            max-width: 100%;
-            .name {
-              margin-left: 0;
+        margin-bottom: 12px;
+
+        :deep(.mobile-data) {
+          width: 100%;
+          max-width: 100%;
+          margin-top: 0;
+          .name {
+            margin-left: 0;
+            .name-text {
+              // Titre sur 2 lignes max -> évite le « ... » trop tôt
+              -webkit-line-clamp: 2;
+              line-clamp: 2;
+            }
+            // Icône « cloud / autre source » : masquée sur mobile
+            .extra-info {
+              display: none !important;
             }
           }
+          // Album sur 2 lignes max -> plus de « ... »
+          .album .name-text {
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+          }
         }
+
+        // 3 actions sur leur propre ligne, sous le titre
         .info-actions {
           display: flex;
-          padding-top: 16px;
-          gap: 14px;
-          flex-shrink: 0;
+          align-items: center;
+          gap: 18px;
+          margin: 8px 0 2px;
           .action-btn {
             display: flex;
             align-items: center;
