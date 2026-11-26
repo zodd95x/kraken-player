@@ -539,6 +539,30 @@ const handleDownloadClick = async () => {
         width: 100%;
         height: 100%;
       }
+
+      // Le mode « pure » met 80px de marge de chaque côté + centre le texte +
+      // réduit l'échelle. Sur téléphone, une phrase courte passait sur 4 lignes.
+      // On repasse en pleine largeur, aligné à gauche, taille normale.
+      :deep(.lyric) {
+        .lyric-scroll-container {
+          padding-left: 14px !important;
+          padding-right: 14px !important;
+        }
+        .lrc-line {
+          transform-origin: left center !important;
+          .content,
+          .tran,
+          .roma {
+            text-align: left !important;
+            justify-content: flex-start !important;
+          }
+        }
+        &.pure .lrc-line,
+        &.pure .lrc-line.on {
+          transform: scale(1) !important;
+          margin-bottom: 4px !important;
+        }
+      }
     }
   }
 }
