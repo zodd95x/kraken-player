@@ -682,6 +682,11 @@ const goCreatorOrRadioPage = () => {
       bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     }
 
+    // Lecteur plein écran ouvert : on masque la barre (évite la superposition)
+    &.player {
+      display: none !important;
+    }
+
     // Mobile : mini-lecteur épuré (pas de like ni menu, gérés sur la page complète)
     .play-data .info .data {
       .like,

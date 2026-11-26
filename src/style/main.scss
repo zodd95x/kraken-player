@@ -442,5 +442,7 @@ html.is-native {
   .full-player {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    // Fond opaque de secours (le flou GPU etant desactive) : evite de voir la page derriere
+    background-color: var(--background-hex, #101014) !important;
   }
 }

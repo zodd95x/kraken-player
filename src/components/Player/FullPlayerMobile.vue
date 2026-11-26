@@ -8,7 +8,7 @@
     </div>
 
     <!-- Une seule page verticale : pochette / infos / progression / contrôles / paroles -->
-    <div class="mobile-page" @click.stop>
+    <div class="mobile-page" :class="{ 'no-lyric': !hasLyric }" @click.stop>
       <!-- 封面 -->
       <div class="cover-section">
         <PlayerCover :no-lyric="true" />
@@ -117,7 +117,7 @@
         </div>
       </div>
 
-      <!-- 歌词（在下方，独立滚动） -->
+      <!-- 歌词（在页面下方，独立滚动，直接可见） -->
       <div v-if="hasLyric" class="lyric-section">
         <PlayerLyric />
       </div>
@@ -219,45 +219,48 @@ const handleDownloadClick = async () => {
     }
   }
 
+  // Page unique : la pochette/infos tiennent en haut, les paroles remplissent le bas
   .mobile-page {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    padding: 0 24px 32px;
+    padding: 0 24px calc(12px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+
+    // Sans paroles : on centre le bloc
+    &.no-lyric {
+      justify-content: center;
+    }
   }
 
   .cover-section {
-    width: 100%;
+    flex: 0 1 auto;
+    min-height: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-top: 64px;
-    margin-bottom: 24px;
-    flex-shrink: 0;
+    margin-top: 56px;
+    margin-bottom: 18px;
     :deep(.player-cover) {
-      width: min(100%, 42vh);
+      width: min(100%, 34vh);
       &.record {
-        width: 40vh;
+        width: 34vh;
         .cover-img {
-          width: 40vh;
-          height: 40vh;
-          min-width: 40vh;
+          width: 34vh;
+          height: 34vh;
+          min-width: 34vh;
         }
         .pointer {
-          width: 10vh;
-          top: -9.5vh;
+          width: 9vh;
+          top: -8.5vh;
         }
         @media (max-width: 512px) {
-          width: 34vh;
+          width: 32vh;
           .cover-img {
-            width: 34vh;
-            height: 34vh;
-            min-width: 34vh;
+            width: 32vh;
+            height: 32vh;
+            min-width: 32vh;
           }
         }
       }
@@ -274,7 +277,7 @@ const handleDownloadClick = async () => {
       width: 100%;
       display: flex;
       justify-content: space-between;
-      margin-bottom: 24px;
+      margin-bottom: 18px;
       .info-section {
         flex: 1;
         min-width: 0;
@@ -289,8 +292,8 @@ const handleDownloadClick = async () => {
       }
       .info-actions {
         display: flex;
-        padding-top: 24px;
-        gap: 16px;
+        padding-top: 20px;
+        gap: 14px;
         flex-shrink: 0;
         .action-btn {
           display: flex;
@@ -322,7 +325,7 @@ const handleDownloadClick = async () => {
     .progress-section {
       display: flex;
       align-items: center;
-      margin: 0 4px 30px;
+      margin: 0 4px 22px;
       .time {
         font-size: 12px;
         opacity: 0.6;
@@ -339,7 +342,7 @@ const handleDownloadClick = async () => {
     .control-section {
       width: 100%;
       max-width: 400px;
-      margin: 0 auto 24px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -394,12 +397,11 @@ const handleDownloadClick = async () => {
     }
   }
 
+  // Paroles : remplissent l'espace restant, visibles directement, défilement interne
   .lyric-section {
-    width: 100%;
-    height: 46vh;
-    min-height: 240px;
-    margin-top: 8px;
-    flex-shrink: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 10px;
   }
 }
 </style>
