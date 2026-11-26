@@ -1,4 +1,5 @@
-import { isElectron } from "@/utils/env";
+import { isCapacitorNative, isElectron } from "@/utils/env";
+import { EMBEDDED_UNBLOCK_BASE_URL } from "@/utils/embeddedApi";
 import { defaultAMLLDbServer, songLevelData } from "@/utils/meta";
 import { SongUnlockServer } from "@/core/player/SongManager";
 import { useSettingStore } from "@/stores";
@@ -74,7 +75,8 @@ export const unlockSongUrl = (
   const params =
     server === SongUnlockServer.NETEASE ? { id, br } : { keyword, songName, artist, br };
   return request({
-    baseURL: "/api/unblock",
+    // 移动端：API 内嵌在 App 中，必须是绝对地址
+    baseURL: isCapacitorNative ? EMBEDDED_UNBLOCK_BASE_URL : "/api/unblock",
     url: `/${server}`,
     params: { ...params, noCookie: true },
   });

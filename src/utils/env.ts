@@ -10,8 +10,36 @@ export const isWin = userAgent.includes("Windows");
 export const isMac = userAgent.includes("Macintosh");
 /** 是否为 Linux 系统 */
 export const isLinux = userAgent.includes("Linux");
-/** 是否为 Electron 环境 */
-export const isElectron = userAgent.includes("Electron") || typeof window?.electron !== "undefined";
+/**
+ * 是否为 Electron 环境
+ *
+ * 只认真正的 preload 桥接，不能只看 UA：某些内嵌 Chromium 的浏览器
+ * （例如 OpenCode 自带浏览器）UA 里也带 "Electron"，但并没有 ipcRenderer。
+ */
+export const isElectron =
+  typeof window !== "undefined" &&
+  typeof (window as unknown as { electron?: { ipcRenderer?: unknown } }).electron?.ipcRenderer !==
+    "undefined";
+
+/**
+ * 是否为 Capacitor 原生环境（iOS / Android 应用）
+ *
+ * 不直接 import `@capacitor/core`，避免桌面端打包时引入移动端依赖。
+ * Capacitor 会在 WebView 中注入 `window.Capacitor`。
+ */
+const capacitor = (
+  window as unknown as {
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+    };
+  }
+)?.Capacitor;
+
+export const isCapacitorNative = !!capacitor?.isNativePlatform?.();
+export const capacitorPlatform = capacitor?.getPlatform?.() ?? "web";
+export const isCapacitorIOS = isCapacitorNative && capacitorPlatform === "ios";
+export const isCapacitorAndroid = isCapacitorNative && capacitorPlatform === "android";
 
 /** 是否为移动端 */
 export const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(

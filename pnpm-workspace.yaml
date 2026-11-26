@@ -1,5 +1,6 @@
 packages:
   - "."
+  - "mobile"
   - "native/external-media-integration"
   - "native/ferrous-opencc-wasm"
   - "native/taskbar-lyric"

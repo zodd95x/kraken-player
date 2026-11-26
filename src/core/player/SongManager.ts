@@ -10,7 +10,8 @@ import {
 } from "@/stores";
 import { QualityType, type SongType, type AudioSourceType } from "@/types/main";
 import { isLogin } from "@/utils/auth";
-import { isElectron } from "@/utils/env";
+import { isCapacitorNative, isElectron } from "@/utils/env";
+import { getDownloadedSongUrl } from "@/utils/nativeDownloads";
 import { formatSongsList } from "@/utils/format";
 import { toFileUrl } from "@/utils/fileUrl";
 import { AI_AUDIO_LEVELS } from "@/utils/meta";
@@ -158,6 +159,11 @@ class SongManager {
         console.error(`❌ [${id}] 检查缓存失败:`, e);
       }
     }
+    // 移动端：先查 App 内已下载的文件（离线可播）
+    if (isCapacitorNative) {
+      const downloadedUrl = await getDownloadedSongUrl(id);
+      if (downloadedUrl) return downloadedUrl;
+    }
     return null;
   };
 
@@ -179,7 +185,11 @@ class SongManager {
    * @param id 歌曲id
    * @returns 在线播放信息
    */
-  public getOnlineUrl = async (id: number, isPc: boolean = false): Promise<AudioSource> => {
+  public getOnlineUrl = async (
+    id: number,
+    isPc: boolean = false,
+    skipLocalCache: boolean = false,
+  ): Promise<AudioSource> => {
     const settingStore = useSettingStore();
     let level: string = isPc ? "exhigh" : settingStore.songLevel;
 
@@ -240,7 +250,7 @@ class SongManager {
     }
 
     // 检查本地缓存
-    if (finalUrl && quality) {
+    if (!skipLocalCache && finalUrl && quality) {
       const cachedUrl = await this.checkLocalCache(id, quality, songData?.md5);
       if (cachedUrl) {
         return { id, url: cachedUrl, isTrial, quality };
@@ -262,11 +272,12 @@ class SongManager {
   public getUnlockSongUrl = async (
     song: SongType,
     specificSource?: string,
+    skipLocalCache: boolean = false,
   ): Promise<AudioSource> => {
     const settingStore = useSettingStore();
     const songId = song.id;
     // 优先检查本地缓存 (仅在未指定源或指定为 auto 时)
-    if (!specificSource || specificSource === "auto") {
+    if (!skipLocalCache && (!specificSource || specificSource === "auto")) {
       const cachedUrl = await this.checkLocalCache(songId);
       if (cachedUrl) {
         // Auto 模式下命中缓存，尝试获取第一个启用的源作为标识
@@ -337,6 +348,32 @@ class SongManager {
         };
       }
     }
+    return { id: songId, url: undefined };
+  };
+
+  /**
+   * 获取用于下载的远程播放链接（官方优先，失败则解灰）
+   * 移动端「下载到本机」使用；不读取本地缓存。
+   */
+  public getDownloadUrl = async (song: SongType): Promise<AudioSource> => {
+    const settingStore = useSettingStore();
+    const songId = song.type === "radio" ? song.dj?.id : song.id;
+    if (!songId) return { id: 0, url: undefined };
+
+    // 1. 官方链接
+    try {
+      const official = await this.getOnlineUrl(songId, !!song.pc, true);
+      if (official.url && !official.isTrial) return official;
+    } catch (error) {
+      console.warn(`[download] 获取官方链接失败 ${songId}:`, error);
+    }
+
+    // 2. 解灰链接
+    if (settingStore.useSongUnlock) {
+      const unlocked = await this.getUnlockSongUrl(song, undefined, true);
+      if (unlocked.url) return unlocked;
+    }
+
     return { id: songId, url: undefined };
   };
 
@@ -423,8 +460,23 @@ class SongManager {
       // 在线歌曲：优先官方，其次解灰
       const songId = nextSong.type === "radio" ? nextSong.dj?.id : nextSong.id;
       if (!songId) return;
+      // 移动端：已下载的文件优先
+      if (isCapacitorNative) {
+        const downloadedUrl = await getDownloadedSongUrl(songId);
+        if (downloadedUrl) {
+          this.nextPrefetch = {
+            id: songId,
+            url: downloadedUrl,
+            isUnlocked: true,
+            source: "local",
+            quality: QualityType.SQ,
+          };
+          return this.nextPrefetch;
+        }
+      }
       // 是否可解锁
-      const canUnlock = isElectron && nextSong.type !== "radio" && settingStore.useSongUnlock;
+      const canUnlock =
+        (isElectron || isCapacitorNative) && nextSong.type !== "radio" && settingStore.useSongUnlock;
       // 先请求官方地址
       const { url: officialUrl, isTrial, quality } = await this.getOnlineUrl(songId, false);
       if (officialUrl && !isTrial) {
@@ -479,6 +531,10 @@ class SongManager {
 
     // 本地文件直接返回
     if (song.path && song.type !== "streaming") {
+      // 移动端没有 Electron IPC，直接按 file:// 地址交给播放器
+      if (!isElectron) {
+        return { id: song.id, url: toFileUrl(song.path), source: "local" };
+      }
       // 检查本地文件是否存在
       const result = await window.electron.ipcRenderer.invoke("file-exists", song.path);
       if (!result) {
@@ -507,6 +563,20 @@ class SongManager {
     const songId = song.type === "radio" ? song.dj?.id : song.id;
     if (!songId) return { id: 0, url: undefined, quality: undefined, isUnlocked: false };
 
+    // 移动端：已下载的文件优先（离线可播）
+    if (isCapacitorNative && (!forceSource || forceSource === "auto")) {
+      const downloadedUrl = await getDownloadedSongUrl(songId);
+      if (downloadedUrl) {
+        return {
+          id: songId,
+          url: downloadedUrl,
+          isUnlocked: true,
+          source: "local",
+          quality: QualityType.SQ,
+        };
+      }
+    }
+
     // 检查缓存并返回
     if (
       !forceSource &&
@@ -522,7 +592,8 @@ class SongManager {
     // 在线获取
     try {
       // 是否可解锁
-      const canUnlock = isElectron && song.type !== "radio" && settingStore.useSongUnlock;
+      const canUnlock =
+        (isElectron || isCapacitorNative) && song.type !== "radio" && settingStore.useSongUnlock;
 
       // 如果指定了非官方源，直接走解锁流程
       if (forceSource && forceSource !== "auto") {

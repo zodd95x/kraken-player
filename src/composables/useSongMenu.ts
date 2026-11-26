@@ -9,6 +9,7 @@ import {
 } from "@/stores";
 import { useDownloadManager } from "@/core/resource/DownloadManager";
 import { usePlayerController } from "@/core/player/PlayerController";
+import { useSongManager } from "@/core/player/SongManager";
 import { renderIcon, copyData, getShareUrl } from "@/utils/helper";
 import { deleteCloudSong, importCloudSong } from "@/api/cloud";
 import {
@@ -19,6 +20,13 @@ import {
   openSongInfoEditor,
 } from "@/utils/modal";
 import { deleteSongs, isLogin } from "@/utils/auth";
+import { isElectron } from "@/utils/env";
+import {
+  canUseNativeDownloads,
+  downloadSongToDevice,
+  isSongDownloaded,
+  removeSongDownload,
+} from "@/utils/nativeDownloads";
 import { songUrl } from "@/api/song";
 import { dailyRecommendDislike } from "@/api/rec";
 import { formatSongsList } from "@/utils/format";
@@ -33,7 +41,49 @@ export const useSongMenu = () => {
   const settingStore = useSettingStore();
   const player = usePlayerController();
   const downloadManager = useDownloadManager();
+  const songManager = useSongManager();
   const localStore = useLocalStore();
+
+  // 移动端：下载到手机
+  const downloadToDevice = async (song: SongType) => {
+    if (!canUseNativeDownloads()) {
+      window.$message.warning("Téléchargement natif indisponible");
+      return;
+    }
+    const loading = window.$message.loading(`Téléchargement de ${song.name}…`, { duration: 0 });
+    try {
+      const resolved = await songManager.getDownloadUrl(song);
+      if (!resolved.url) {
+        window.$message.error(`Aucune source disponible pour ${song.name}`);
+        return;
+      }
+      await downloadSongToDevice(song, resolved.url, resolved.quality);
+      window.$message.success(`${song.name} téléchargé`);
+    } catch (error) {
+      console.error("[native-downloads] échec du téléchargement", error);
+      window.$message.error(`Échec du téléchargement de ${song.name}`);
+    } finally {
+      loading.destroy();
+    }
+  };
+
+  // 移动端：supprimer un téléchargement
+  const removeDeviceDownload = (song: SongType) => {
+    window.$dialog.warning({
+      title: "Supprimer le téléchargement",
+      content: `Supprimer « ${song.name} » du téléphone ?`,
+      positiveText: "Supprimer",
+      negativeText: "Annuler",
+      onPositiveClick: async () => {
+        const removed = await removeSongDownload(song.id);
+        if (removed) {
+          window.$message.success("Téléchargement supprimé");
+        } else {
+          window.$message.warning("Aucun téléchargement à supprimer");
+        }
+      },
+    });
+  };
 
   // 删除本地歌曲
   const deleteLocalSong = (song: SongType, emit?: (event: "removeSong", args: any[]) => void) => {
@@ -194,6 +244,8 @@ export const useSongMenu = () => {
     const isUserPlaylist =
       (!!playListId && userPlaylistsData.some((pl) => pl.id === playListId)) || isLocalPlaylist;
     const isDownloading = dataStore.downloadingSongs.some((item) => item.song.id === song.id);
+    const isNativeDownload = canUseNativeDownloads() && !isLocal && type === "song";
+    const isDownloaded = isNativeDownload && isSongDownloaded(song.id);
 
     return [
       {
@@ -355,6 +407,7 @@ export const useSongMenu = () => {
         key: "delete-local",
         label: trSetting("从本地磁盘中删除"),
         show:
+          isElectron &&
           settingStore.contextMenuOptions.deleteFromLocal &&
           emit !== undefined &&
           isLocal &&
@@ -367,7 +420,7 @@ export const useSongMenu = () => {
       {
         key: "open-folder",
         label: trSetting("打开歌曲所在目录"),
-        show: settingStore.contextMenuOptions.openFolder && isLocal,
+        show: isElectron && settingStore.contextMenuOptions.openFolder && isLocal,
         props: {
           onClick: () => window.electron.ipcRenderer.send("open-folder", song.path),
         },
@@ -401,17 +454,35 @@ export const useSongMenu = () => {
         icon: renderIcon("Search"),
       },
       {
+        key: "native-download",
+        label: trSetting("Télécharger sur le téléphone"),
+        show: isNativeDownload && !isDownloaded,
+        props: { onClick: () => void downloadToDevice(song) },
+        icon: renderIcon("Download"),
+      },
+      {
+        key: "native-download-delete",
+        label: trSetting("Supprimer le téléchargement"),
+        show: isNativeDownload && isDownloaded,
+        props: { onClick: () => removeDeviceDownload(song) },
+        icon: renderIcon("Delete"),
+      },
+      {
         key: "download",
         label: trSetting("下载歌曲"),
         show:
-          settingStore.contextMenuOptions.download && !isLocal && type === "song" && !isDownloading,
+          isElectron &&
+          settingStore.contextMenuOptions.download &&
+          !isLocal &&
+          type === "song" &&
+          !isDownloading,
         props: { onClick: () => openDownloadSong(song) },
         icon: renderIcon("Download"),
       },
       {
         key: "retry-download",
         label: trSetting("重试下载"),
-        show: settingStore.contextMenuOptions.download && isDownloading,
+        show: isElectron && settingStore.contextMenuOptions.download && isDownloading,
         props: { onClick: () => downloadManager.retryDownload(song.id) },
         icon: renderIcon("Refresh"),
       },

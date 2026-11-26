@@ -44,5 +44,17 @@ declare global {
       error: (message: string, ...args: unknown[]) => void;
       debug: (message: string, ...args: unknown[]) => void;
     };
+    // nodejs-mobile (Capacitor iOS / Android)
+    nodejs?: {
+      start: (
+        script: string,
+        success?: (error?: string) => void,
+        options?: Record<string, unknown>,
+      ) => void;
+      channel: {
+        setListener: (listener: (message: string) => void) => void;
+        send?: (message: string) => void;
+      };
+    };
   }
 }

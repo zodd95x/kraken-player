@@ -18,7 +18,9 @@ import { sendRegisterProtocol } from "@/utils/protocol";
 import "@/style/main.scss";
 import "@/style/animate.scss";
 import "github-markdown-css/github-markdown.css";
-import { isElectron } from "./utils/env";
+import { isElectron, isCapacitorNative } from "./utils/env";
+import { waitForEmbeddedApiReady, startHealthCheck } from "./utils/embeddedApi";
+import { initNativeDownloads } from "./utils/nativeDownloads";
 
 // 挂载
 const app = createApp(App);
@@ -85,6 +87,15 @@ watch(
 
 // 初始化 ipc
 if (!location.hash.includes("desktop-lyric")) initIpc();
+
+// 移动端：尽早启动内嵌 Node.js API
+if (isCapacitorNative) {
+  void waitForEmbeddedApiReady().catch((error) => {
+    console.error("[main] embedded API startup failed:", error);
+  });
+  void initNativeDownloads();
+  startHealthCheck();
+}
 
 // 根据设置判断是否要注册协议
 if (isElectron && !location.hash.includes("desktop-lyric")) {

@@ -1,0 +1,112 @@
+/**
+ * Prépare le projet Xcode iOS après `cap sync ios` :
+ *  1. copie le bundle Node (`dist/nodejs-project`) dans `ios/App/App/public/`
+ *     (dossier `public` déjà référencé par Xcode, donc embarqué tel quel) ;
+ *  2. s'assure que les builtin modules du plugin sont bien présents ;
+ *  3. copie les en-têtes Node dans le paquet SPM du plugin Cordova ;
+ *  4. ajoute le chemin d'en-têtes au Package.swift généré par Capacitor
+ *     (les compiler flags qui portaient ce chemin sont ignorés en SPM) ;
+ *  5. revérifie les chemins `/public/` de CDVNodeJS.mm dans la copie SPM.
+ *
+ * À exécuter APRÈS `cap sync ios`.
+ * Usage : node scripts/prepare-ios-embedded.mjs
+ */
+import { cp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const currentFile = fileURLToPath(import.meta.url);
+const mobileDir = path.resolve(path.dirname(currentFile), "..");
+const require = createRequire(path.join(mobileDir, "package.json"));
+
+const pluginRoot = await realpath(path.dirname(require.resolve("nodejs-mobile-cordova/package.json")));
+const embeddedBundle = path.join(mobileDir, "dist", "nodejs-project");
+const iosPublic = path.join(mobileDir, "ios", "App", "App", "public");
+const spmPluginDir = path.join(
+  mobileDir,
+  "ios",
+  "capacitor-cordova-ios-plugins",
+  "sources",
+  "NodejsMobileCordova",
+);
+
+if (!existsSync(embeddedBundle)) {
+  throw new Error(
+    `Bundle Node introuvable: ${embeddedBundle}. Lancez d'abord « pnpm build:node ».`,
+  );
+}
+if (!existsSync(iosPublic)) {
+  throw new Error(`Dossier iOS public introuvable: ${iosPublic}. Lancez d'abord « cap sync ios ».`);
+}
+
+/** 1. Bundle Node -> public/nodejs-project */
+const nodeProjectTarget = path.join(iosPublic, "nodejs-project");
+await rm(nodeProjectTarget, { recursive: true, force: true });
+await cp(embeddedBundle, nodeProjectTarget, { recursive: true });
+console.log(`[ios-prepare] bundle Node copié -> ${nodeProjectTarget}`);
+
+/** 2. Builtin modules du plugin (normalement déjà copiés par Capacitor) */
+const assetsSource = path.join(pluginRoot, "install", "nodejs-mobile-cordova-assets");
+const assetsTarget = path.join(iosPublic, "nodejs-mobile-cordova-assets");
+if (!existsSync(path.join(assetsTarget, "builtin_modules"))) {
+  await rm(assetsTarget, { recursive: true, force: true });
+  await cp(assetsSource, assetsTarget, { recursive: true });
+  console.log(`[ios-prepare] builtin modules copiés -> ${assetsTarget}`);
+} else {
+  console.log("[ios-prepare] builtin modules déjà présents");
+}
+
+/** 3. En-têtes Node -> paquet SPM du plugin */
+const includeSource = path.join(pluginRoot, "libs", "ios", "nodemobile", "include");
+const includeTarget = path.join(spmPluginDir, "include");
+if (!existsSync(spmPluginDir)) {
+  throw new Error(`Paquet SPM du plugin introuvable: ${spmPluginDir}`);
+}
+await rm(includeTarget, { recursive: true, force: true });
+await cp(includeSource, includeTarget, { recursive: true });
+console.log(`[ios-prepare] en-têtes Node copiés -> ${includeTarget}`);
+
+/** 4. Ajouter le header search path au Package.swift généré */
+const packageSwiftPath = path.join(spmPluginDir, "Package.swift");
+let packageSwift = await readFile(packageSwiftPath, "utf8");
+let packageSwiftChanged = false;
+if (!packageSwift.includes("headerSearchPath")) {
+  packageSwift = packageSwift.replace(
+    /(\n\s*)path:\s*"\."/,
+    '$1exclude: ["include"],$1cSettings: [.headerSearchPath("include/node")],$1path: "."',
+  );
+  packageSwiftChanged = true;
+} else if (!packageSwift.includes('exclude: ["include"]')) {
+  // Ancienne version du patch (sans exclude) : on ajoute l'exclusion.
+  packageSwift = packageSwift.replace(
+    /(\n\s*)cSettings: \[\.headerSearchPath\("include\/node"\)\],/,
+    '$1exclude: ["include"],$1cSettings: [.headerSearchPath("include/node")],',
+  );
+  packageSwiftChanged = true;
+}
+if (packageSwiftChanged) {
+  await writeFile(packageSwiftPath, packageSwift, "utf8");
+  console.log("[ios-prepare] Package.swift: exclude + headerSearchPath appliqués");
+} else {
+  console.log("[ios-prepare] Package.swift: déjà à jour");
+}
+
+/** 5. Vérifier les chemins /public/ dans la copie SPM de CDVNodeJS.mm */
+const copiedNodeJs = path.join(spmPluginDir, "CDVNodeJS.mm");
+if (existsSync(copiedNodeJs)) {
+  let source = await readFile(copiedNodeJs, "utf8");
+  const before = source;
+  source = source
+    .split('@"/www/nodejs-project/"')
+    .join('@"/public/nodejs-project/"')
+    .split('@"/www/nodejs-mobile-cordova-assets/builtin_modules"')
+    .join('@"/public/nodejs-mobile-cordova-assets/builtin_modules"');
+  if (source !== before) {
+    await writeFile(copiedNodeJs, source, "utf8");
+    console.log("[ios-prepare] CDVNodeJS.mm (SPM): chemins /public/ appliqués");
+  }
+}
+
+console.log("[ios-prepare] terminé");

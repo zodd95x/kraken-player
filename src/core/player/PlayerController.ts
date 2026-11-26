@@ -608,6 +608,8 @@ class PlayerController {
    */
   private async parseLocalMusicInfo(path: string) {
     try {
+      // 移动端没有 Electron IPC（封面/元数据解析），直接跳过
+      if (!isElectron) return;
       const musicStore = useMusicStore();
       if (musicStore.playSong.type === "streaming") return;
       const statusStore = useStatusStore();

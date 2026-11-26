@@ -1,0 +1,34 @@
+{
+  "name": "kraken-player-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Kraken Player mobile shell (iOS/Android) with an embedded local NetEase API",
+  "scripts": {
+    "build:node": "tsx scripts/build-node-bundle.ts",
+    "build:web": "vite build --config vite.config.ts",
+    "ios:patch": "node scripts/patch-nodejs-mobile-ios.mjs",
+    "ios:prepare": "node scripts/prepare-ios-embedded.mjs",
+    "build:ios": "pnpm build:web && pnpm build:node && pnpm ios:patch && cap sync ios && pnpm ios:prepare",
+    "dev:web": "node scripts/serve-web.mjs",
+    "dev:api": "tsx API/mobile-entry.ts",
+    "start:api": "node dist/nodejs-project/main.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.4.0",
+    "@capacitor/core": "^8.4.0",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/ios": "^8.4.0",
+    "@neteasecloudmusicapienhanced/api": "4.34.3",
+    "axios": "^1.17.0",
+    "nodejs-mobile-cordova": "^0.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.4.0",
+    "@types/node": "^24.13.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}

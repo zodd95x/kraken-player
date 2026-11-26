@@ -1,12 +1,17 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError, AxiosResponse } from "axios";
-import { isDev } from "./env";
+import { isCapacitorNative, isDev } from "./env";
+import { EMBEDDED_API_BASE_URL, waitForEmbeddedApiReady } from "./embeddedApi";
 import { useSettingStore } from "@/stores";
 import { getCookie } from "./cookie";
 import { isLogin } from "./auth";
 import axiosRetry from "axios-retry";
 
 // 全局地址
-const baseURL: string = String(isDev ? "/api/netease" : import.meta.env["VITE_API_URL"]);
+// 移动端：API 嵌入在 App 内（Node.js local），必须使用绝对地址
+// 桌面/网页端：保持原有逻辑
+const baseURL: string = isCapacitorNative
+  ? EMBEDDED_API_BASE_URL
+  : String(isDev ? "/api/netease" : import.meta.env["VITE_API_URL"]);
 
 // 基础配置
 const server: AxiosInstance = axios.create({
@@ -102,6 +107,12 @@ server.interceptors.response.use(
 
 // 请求
 const request = async <T = any>(config: AxiosRequestConfig): Promise<T> => {
+  // 移动端：等待 App 内嵌 API 就绪后再发请求
+  if (isCapacitorNative) {
+    await waitForEmbeddedApiReady().catch((error) => {
+      console.warn("[request] embedded API not ready:", error);
+    });
+  }
   // 返回请求数据
   const { data } = await server.request(config);
   return data as T;

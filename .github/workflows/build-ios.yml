@@ -1,0 +1,108 @@
+name: Build Kraken Player iOS (unsigned IPA)
+
+# Compile l'app sur un runner macOS GitHub, sans Mac local.
+# L'IPA produit n'est PAS signé : il faut le signer avec SideStore/AltStore
+# et son propre identifiant Apple lors de l'installation sur l'iPhone.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branche ou commit à compiler (vide = branche courante)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CI: "true"
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (sans scripts natifs Electron)
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild esbuild
+
+      - name: Verify esbuild
+        run: node -e "require('esbuild').transformSync('const x = 1;')"
+
+      - name: Build web UI + embedded Node API + iOS project
+        run: pnpm --filter kraken-player-mobile build:ios
+
+      - name: Verify embedded assets
+        run: |
+          test -f mobile/ios/App/App/public/nodejs-project/main.js
+          test -d mobile/ios/App/App/public/nodejs-mobile-cordova-assets/builtin_modules
+          test -d mobile/ios/capacitor-cordova-ios-plugins/sources/NodejsMobileCordova/libs/ios/nodemobile/NodeMobile.xcframework
+          grep -q "headerSearchPath" mobile/ios/capacitor-cordova-ios-plugins/sources/NodejsMobileCordova/Package.swift
+
+      - name: List schemes (diagnostic)
+        run: |
+          cd mobile
+          xcodebuild -project ios/App/App.xcodeproj -list
+
+      - name: Build unsigned app
+        run: |
+          cd mobile
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find mobile/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Aucune .app produite" >&2
+            exit 1
+          fi
+          echo "App: $APP_PATH"
+          mkdir -p mobile/artifacts/Payload
+          cp -R "$APP_PATH" mobile/artifacts/Payload/
+          cd mobile/artifacts
+          zip -qry KrakenPlayer-unsigned.ipa Payload
+          ls -lh KrakenPlayer-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KrakenPlayer-unsigned-ipa
+          path: mobile/artifacts/KrakenPlayer-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
