@@ -31,6 +31,7 @@ import { songUrl } from "@/api/song";
 import { dailyRecommendDislike } from "@/api/rec";
 import { formatSongsList } from "@/utils/format";
 import { trSetting } from "@/utils/i18nSettings";
+import { recommender } from "@/core/recommend/Recommender";
 
 /** 歌曲菜单 */
 export const useSongMenu = () => {
@@ -187,6 +188,7 @@ export const useSongMenu = () => {
   // 每日推荐 - 不感兴趣
   const dislikeSong = async (song: SongType, index: number) => {
     if (!song?.id) return;
+    recommender.recordDislike(song.id);
     const loadingMessage = window.$message.loading(trSetting("处理中..."), { duration: 0 });
     try {
       const result = await dailyRecommendDislike(song.id);

@@ -252,9 +252,13 @@ watch([() => dataStore.userData.vipType, () => settingStore.disableAiAudio], asy
     border-radius: 8px;
     cursor: pointer;
   }
-  @media (max-width: 810px) {
+  @media (max-width: 1023px) {
     .hidden {
       display: none;
+    }
+    // Mobile : pas de badge de file d'attente sur le mini-lecteur
+    :deep(.n-badge-sup) {
+      display: none !important;
     }
   }
 }

@@ -10,8 +10,21 @@
     <n-drawer-content :native-scrollbar="false" closable>
       <template #header>
         <div class="playlist-header">
-          <n-text class="name">File d'attente</n-text>
-          <n-text class="count" depth="3"> {{ dataStore.playList.length }} titre(s) </n-text>
+          <div class="playlist-header-text">
+            <n-text class="name">File d'attente</n-text>
+            <n-text class="count" depth="3"> {{ dataStore.playList.length }} titre(s) </n-text>
+          </div>
+          <n-button
+            class="playlist-close"
+            quaternary
+            circle
+            :focusable="false"
+            @click="statusStore.playListShow = false"
+          >
+            <template #icon>
+              <SvgIcon name="Close" :size="22" />
+            </template>
+          </n-button>
         </div>
       </template>
       <Transition name="fade" mode="out-in">
@@ -227,7 +240,18 @@ const {
 <style lang="scss" scoped>
 .playlist-header {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  .playlist-header-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .playlist-close {
+    flex-shrink: 0;
+  }
   .count {
     margin-top: 8px;
     font-size: 12px;
@@ -482,6 +506,25 @@ const {
           color: rgba(var(--main-cover-color), 0.52);
         }
       }
+    }
+  }
+
+  // Mobile : plein écran + zones sûres
+  @media (max-width: 1023px) {
+    width: 100% !important;
+    --n-border-radius: 0;
+    .n-drawer-header {
+      height: auto;
+      padding-top: calc(14px + env(safe-area-inset-top, 0px));
+      padding-bottom: 12px;
+    }
+    .n-drawer-footer {
+      height: auto;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+    .playlist-list {
+      height: auto !important;
+      max-height: calc(100dvh - 230px) !important;
     }
   }
 }

@@ -1,5 +1,5 @@
 <template>
-  <div class="setting">
+  <div class="setting" :class="{ 'is-fullscreen': fullscreen }">
     <!-- 移动端遮罩层 -->
     <Transition name="fade">
       <div v-if="showLeftMenu" class="mobile-overlay" @click="showLeftMenu = false" />
@@ -158,7 +158,7 @@ import { useNetworkSettings } from "./config/network";
 import { useMcpSettings } from "./config/mcp";
 import { trSetting } from "@/utils/i18nSettings";
 
-const props = defineProps<{ type: SettingType; scrollTo?: string }>();
+const props = defineProps<{ type: SettingType; scrollTo?: string; fullscreen?: boolean }>();
 
 const { t } = useI18n();
 const playConfig = usePlaySettings();
@@ -384,6 +384,10 @@ onMounted(() => {
   height: 75vh;
   min-height: 75vh;
   overflow: hidden;
+  &.is-fullscreen {
+    height: 100%;
+    min-height: 100%;
+  }
   .mobile-overlay {
     display: none;
   }

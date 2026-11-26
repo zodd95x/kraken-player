@@ -44,6 +44,9 @@
               <SvgIcon name="Search" :size="16" />
             </template>
           </n-input>
+          <button type="button" class="panel-close" aria-label="Fermer" @click="closeDropdown">
+            <SvgIcon name="Close" :size="20" />
+          </button>
         </div>
 
         <n-scrollbar class="panel-scroll" style="max-height: 380px">
@@ -208,7 +211,11 @@ const toggleOpen = () => {
   isOpen.value = !isOpen.value;
   if (isOpen.value) {
     nextTick(() => {
-      searchInputRef.value?.focus();
+      // Sur mobile, ne pas ouvrir le clavier automatiquement :
+      // il recouvrirait la liste des pays (et empêcherait de scroller).
+      if (typeof window !== "undefined" && window.innerWidth > 768) {
+        searchInputRef.value?.focus();
+      }
     });
   } else {
     searchQuery.value = "";
@@ -450,7 +457,21 @@ const selectCountry = (code: string) => {
 </style>
 
 <style lang="scss" scoped>
-// Mobile : sélecteur de pays en feuille du bas
+.panel-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  cursor: pointer;
+}
+
+// Mobile : sélecteur de pays en plein écran (liste scrollable, pas de clavier forcé)
 @media (max-width: 768px) {
   .country-select-dropdown {
     .country-pill {
@@ -466,15 +487,46 @@ const selectCountry = (code: string) => {
 
     .country-dropdown-panel {
       position: fixed;
-      left: 12px;
-      right: 12px;
-      top: auto;
-      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-      width: auto;
-      max-height: 72vh;
+      inset: 0;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+
+      :deep(.n-card__content) {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1;
+      }
+
+      .panel-search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+
+        .panel-close {
+          display: flex;
+        }
+      }
 
       .panel-scroll {
-        max-height: 52vh !important;
+        flex: 1;
+        height: auto;
+        max-height: none !important;
+
+        :deep(.n-scrollbar-container) {
+          max-height: none !important;
+        }
       }
     }
   }

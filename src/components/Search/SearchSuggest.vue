@@ -2,15 +2,18 @@
   <Transition
     name="fadeDown"
     mode="out-in"
-    @after-enter="calcSearchSuggestHeights"
+    @after-enter="recalcMaxHeight"
     @after-leave="calcSearchSuggestHeights"
   >
     <n-card
       v-if="statusStore.searchFocus && statusStore.searchInputValue"
+      ref="panelRef"
       class="search-suggest"
       content-style="padding: 0"
       :style="{
         height: `${searchSuggestHeights}px`,
+        maxHeight: `${maxPanelHeight}px`,
+        '--suggest-max-h': `${maxPanelHeight}px`,
         border: searchSuggestHeights === 0 ? 'none' : null,
       }"
     >
@@ -80,6 +83,33 @@ const searchSuggestHeights = ref<number>(0);
 // 搜索建议元素
 const directSearchRef = ref<HTMLElement | null>(null);
 const searchSuggestRef = ref<HTMLElement | null>(null);
+const panelRef = ref<HTMLElement | null>(null);
+
+// 可视高度(排除键盘): iOS 上 clavier 不改变 100vh,需要用 visualViewport
+const getViewportHeight = () =>
+  (typeof window !== "undefined" && window.visualViewport?.height) ||
+  (typeof window !== "undefined" ? window.innerHeight : 800) ||
+  800;
+const maxPanelHeight = ref<number>(400);
+
+const recalcMaxHeight = () => {
+  const top = panelRef.value?.getBoundingClientRect().top ?? 90;
+  maxPanelHeight.value = Math.max(160, getViewportHeight() - top - 16);
+  calcSearchSuggestHeights();
+};
+
+onMounted(() => {
+  recalcMaxHeight();
+  window.visualViewport?.addEventListener("resize", recalcMaxHeight);
+  window.visualViewport?.addEventListener("scroll", recalcMaxHeight);
+  window.addEventListener("resize", recalcMaxHeight);
+});
+
+onBeforeUnmount(() => {
+  window.visualViewport?.removeEventListener("resize", recalcMaxHeight);
+  window.visualViewport?.removeEventListener("scroll", recalcMaxHeight);
+  window.removeEventListener("resize", recalcMaxHeight);
+});
 
 // 搜索建议分类
 const searchSuggestionsType = {
@@ -124,7 +154,7 @@ const calcSearchSuggestHeights = () => {
       (searchSuggestionsHeight || 0) +
       (searchSuggestionsHeight ? 8 : 0) +
       20;
-    searchSuggestHeights.value = totalHeight;
+    searchSuggestHeights.value = Math.min(totalHeight, maxPanelHeight.value);
   } else {
     searchSuggestHeights.value = 0;
   }

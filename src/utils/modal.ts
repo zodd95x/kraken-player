@@ -4,6 +4,7 @@ import { NScrollbar } from "naive-ui";
 import { isLogin } from "./auth";
 import { isArray, isFunction } from "lodash-es";
 import { useSettingStore } from "@/stores";
+import { isCapacitorNative } from "./env";
 import router from "@/router";
 import type { StreamingServerConfig as StreamingServerConfigType } from "@/types/streaming";
 
@@ -306,6 +307,12 @@ export const openDownloadSong = async (song: SongType) => {
     return;
   }
   const settingStore = useSettingStore();
+  // Mobile : on télécharge réellement dans l'app (fichier sur le téléphone)
+  if (isCapacitorNative) {
+    const { downloadSongOnDevice } = await import("./nativeDownloadActions");
+    await downloadSongOnDevice(song);
+    return;
+  }
   // 检查是否开启了一键直接下载
   if (settingStore.directDownload) {
     const { useDownloadManager } = await import("@/core/resource/DownloadManager");
@@ -335,6 +342,14 @@ export const openDownloadSongs = async (songs: SongType[]): Promise<void> => {
     return;
   }
   const settingStore = useSettingStore();
+  // Mobile : téléchargement natif, un morceau après l'autre
+  if (isCapacitorNative) {
+    const { downloadSongOnDevice } = await import("./nativeDownloadActions");
+    for (const song of songs) {
+      await downloadSongOnDevice(song);
+    }
+    return;
+  }
   // 检查是否开启了一键直接下载
   if (settingStore.directDownload) {
     const { useDownloadManager } = await import("@/core/resource/DownloadManager");
@@ -361,6 +376,11 @@ export const openDownloadSongs = async (songs: SongType[]): Promise<void> => {
 
 // 打开设置
 export const openSetting = async (type: SettingType = "general", scrollTo?: string) => {
+  // Mobile : page plein écran plutôt qu'une fenêtre flottante
+  if (isCapacitorNative) {
+    void router.push({ name: "settings", query: { type, scrollTo } });
+    return;
+  }
   if (isModalOpen("setting", "Les paramètres sont déjà ouverts")) return;
   setModalOpen("setting");
   const { default: MainSetting } = await import("@/components/Setting/MainSetting.vue");

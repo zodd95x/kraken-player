@@ -264,6 +264,12 @@ const appRoutes: Array<RouteRecordRaw> = [
     name: "downloads",
     component: () => import("@/views/Download/MobileDownloads.vue"),
   },
+  // Paramètres mobile (page plein écran)
+  {
+    path: "/settings",
+    name: "settings",
+    component: () => import("@/views/Setting/MobileSettings.vue"),
+  },
   // 本地歌曲
   {
     path: "/local",

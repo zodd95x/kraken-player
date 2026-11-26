@@ -22,6 +22,7 @@ import { mediaSessionManager } from "./MediaSessionManager";
 import * as playerIpc from "./PlayerIpc";
 import { PlayModeManager } from "./PlayModeManager";
 import { useSongManager } from "./SongManager";
+import { recommender } from "@/core/recommend/Recommender";
 
 /**
  * 播放器核心类
@@ -1019,6 +1020,14 @@ class PlayerController {
     // 立即显示加载状态
     statusStore.playLoading = true;
     audioManager.stop();
+    // 手动切歌(跳过):播放不足 30% 视为不感兴趣,降低其推荐权重
+    if (!autoEnd && type === "next") {
+      const musicStore = useMusicStore();
+      const playedPercent = statusStore.progress || 0;
+      if (playedPercent < 30 && musicStore.playSong?.type === "song") {
+        recommender.recordSkip(musicStore.playSong.id);
+      }
+    }
     // 私人FM
     if (statusStore.personalFmMode) {
       await songManager.initPersonalFM(true);
@@ -1036,6 +1045,20 @@ class PlayerController {
     if (statusStore.repeatMode === "one" && autoEnd) {
       await this.playSong({ autoPlay: play, seek: 0 });
       return;
+    }
+    // 智能推荐 :自动播放到列表末尾时,用相似歌曲延长队列(取代循环)
+    if (type === "next" && autoEnd && statusStore.playIndex >= dataStore.playList.length - 1) {
+      const previousLength = dataStore.playList.length;
+      try {
+        const added = await recommender.appendRecommendations(6);
+        if (added > 0) {
+          statusStore.playIndex = previousLength;
+          await this.playSong({ autoPlay: play });
+          return;
+        }
+      } catch (error) {
+        console.warn("[recommender] recommend failed, fallback to linear", error);
+      }
     }
     // 计算索引
     let nextIndex = statusStore.playIndex;

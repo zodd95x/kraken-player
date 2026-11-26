@@ -682,6 +682,14 @@ const goCreatorOrRadioPage = () => {
       bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     }
 
+    // Mobile : mini-lecteur épuré (pas de like ni menu, gérés sur la page complète)
+    .play-data .info .data {
+      .like,
+      .more {
+        display: none !important;
+      }
+    }
+
     .play-data {
       max-width: none;
       padding-left: 56px;
