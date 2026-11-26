@@ -48,7 +48,21 @@ export class AudioElementPlayer extends BaseAudioPlayer {
   constructor() {
     super();
     this.audioElement = new Audio();
-    this.audioElement.crossOrigin = "anonymous";
+    // Sur natif on n'utilise pas le Web Audio (sortie directe) : CORS inutile.
+    this.audioElement.crossOrigin = isCapacitorNative ? null : "anonymous";
+    this.audioElement.preload = "auto";
+    // IMPORTANT (iOS) : un <audio> détaché du DOM est mis en pause par WebKit
+    // quand la page passe en arrière-plan (écran verrouillé). On l'attache au
+    // document (masqué) pour garantir la lecture en arrière-plan.
+    try {
+      if (typeof document !== "undefined" && document.body) {
+        this.audioElement.style.display = "none";
+        this.audioElement.setAttribute("aria-hidden", "true");
+        document.body.appendChild(this.audioElement);
+      }
+    } catch {
+      // non bloquant
+    }
     this.bindInternalEvents();
 
     this.audioElement.addEventListener("seeked", () => {
@@ -136,6 +150,22 @@ export class AudioElementPlayer extends BaseAudioPlayer {
     this.isInternalSeeking = false;
     this.audioElement.removeAttribute("src");
     this.audioElement.load();
+  }
+
+  /**
+   * 销毁引擎:停止播放并从 DOM 中移除 audio 元素(避免残留/内存泄漏)
+   */
+  public override destroy(): void {
+    try {
+      this.audioElement.pause();
+      this.audioElement.removeAttribute("src");
+      if (this.audioElement.parentNode) {
+        this.audioElement.parentNode.removeChild(this.audioElement);
+      }
+    } catch {
+      // 忽略清理异常
+    }
+    super.destroy();
   }
 
   /**

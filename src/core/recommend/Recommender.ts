@@ -18,7 +18,6 @@ import type { SongType } from "@/types/main";
 
 const STATE_KEY = "kraken-recommender-v1";
 const RECENT_WINDOW = 6;
-const SIMI_LIMIT = 30;
 // Bonus par source (pour faire remonter les similarités NetEase, même artiste inconnu)
 const SIMI_BONUS = 3;
 const NEW_BONUS = 0.45;
@@ -271,7 +270,7 @@ class Recommender {
     };
 
     // 1) Pool local (profil)
-    this.localPool().forEach((song, i) => add(song, 0, "local"));
+    this.localPool().forEach((song) => add(song, 0, "local"));
 
     // 2) Similarités NetEase (cross-artiste)
     let seedId = this.neteaseId(seed);
