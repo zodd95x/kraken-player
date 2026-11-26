@@ -23,6 +23,19 @@ import type { SongType } from "@/types/main";
 const STATE_KEY = "kraken-recommender-v1";
 const RECENT_WINDOW = 6; // ne pas reproposer les 6 derniers titres
 const MAX_SEARCH_SEEDS = 2;
+// Diversité : pénalité quand l'artiste/l'album est déjà présent dans la sélection (ou l'historique récent)
+const ARTIST_REPEAT_PENALTY = 2.5;
+const ALBUM_REPEAT_PENALTY = 1.2;
+// Exploration : proportion de fois où l'on prend un bon candidat alternatif (anti « filtre bubble »)
+const EXPLORE_RATE = 0.2;
+const EXPLORE_TOP = 5;
+
+/** Une recommandation avec sa raison (transparence) */
+export interface Recommendation {
+  song: SongType;
+  score: number;
+  reason: string;
+}
 
 const artistNames = (song: SongType | undefined): string[] => {
   const value = song?.artists;
@@ -55,6 +68,8 @@ interface PersistedState {
 class Recommender {
   private dislikes = new Set<number>();
   private skips: Record<string, number> = {};
+  /** Raisons des dernières recommandations (transparence) */
+  public lastReasons: string[] = [];
 
   constructor() {
     this.load();
@@ -180,21 +195,62 @@ class Recommender {
     return results;
   }
 
+  /** Applique les pénalités de diversité à un candidat */
+  private adjust(
+    song: SongType,
+    base: number,
+    artistCount: Record<string, number>,
+    albumCount: Record<string, number>,
+  ): number {
+    let adjusted = base;
+    for (const name of artistNames(song)) {
+      adjusted -= (artistCount[name] || 0) * ARTIST_REPEAT_PENALTY;
+    }
+    const album = albumName(song);
+    if (album) adjusted -= (albumCount[album] || 0) * ALBUM_REPEAT_PENALTY;
+    return adjusted;
+  }
+
+  /** Explique pourquoi un titre est recommandé (transparence) */
+  private reason(song: SongType, profile: Profile, seed: SongType | undefined): string {
+    const names = artistNames(song);
+    if (profile.likes.has(song.id)) return "Déjà dans tes favoris";
+    const topArtist = [...names]
+      .filter((name) => (profile.artists[name] || 0) > 0)
+      .sort((a, b) => (profile.artists[b] || 0) - (profile.artists[a] || 0))[0];
+    if (topArtist) return `Tu écoutes ${topArtist}`;
+    if (seed && names.some((name) => artistNames(seed).includes(name))) {
+      return `Autre titre de ${names[0]}`;
+    }
+    return "Dans le style du titre en cours";
+  }
+
   /**
-   * Recommande une suite de titres proches du morceau courant.
+   * Recommande une suite de titres proches du morceau courant, avec diversité
+   * et explication.
    * @param seed morceau de référence (dernier joué)
    * @param count nombre de titres souhaités
    */
-  public async recommend(seed: SongType | undefined, count = 6): Promise<SongType[]> {
+  public async recommendDetailed(
+    seed: SongType | undefined,
+    count = 6,
+  ): Promise<Recommendation[]> {
     const dataStore = useDataStore();
     const current = dataStore.playList || [];
     const currentIds = new Set(current.map((song) => song.id));
-    const recent = new Set(
-      (dataStore.historyList || []).slice(0, RECENT_WINDOW).map((song) => song.id),
-    );
+    const history = dataStore.historyList || [];
+    const recent = new Set(history.slice(0, RECENT_WINDOW).map((song) => song.id));
     if (seed?.id) recent.add(seed.id);
 
     const profile = this.buildProfile();
+
+    // Diversité : on part avec les artistes déjà présents dans l'historique récent
+    const artistCount: Record<string, number> = {};
+    history.slice(0, RECENT_WINDOW).forEach((song) => {
+      for (const name of artistNames(song)) artistCount[name] = (artistCount[name] || 0) + 1;
+    });
+    const albumCount: Record<string, number> = {};
+
     const unique = new Map<string, SongType>();
     const pushCandidate = (song: SongType | undefined) => {
       if (!song?.id || currentIds.has(song.id)) return;
@@ -208,12 +264,47 @@ class Recommender {
       extra.forEach(pushCandidate);
     }
 
-    return [...unique.values()]
-      .map((song) => ({ song, score: this.score(song, profile, recent) }))
-      .filter((entry) => Number.isFinite(entry.score) && entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, count)
-      .map((entry) => entry.song);
+    const pool = [...unique.values()]
+      .map((song) => ({ song, base: this.score(song, profile, recent) }))
+      .filter((entry) => Number.isFinite(entry.base) && entry.base > 0);
+
+    const picked: Recommendation[] = [];
+    while (picked.length < count && pool.length) {
+      const scored = pool
+        .map((entry, index) => ({
+          index,
+          adjusted: this.adjust(entry.song, entry.base, artistCount, albumCount),
+        }))
+        .sort((a, b) => b.adjusted - a.adjusted);
+
+      // ε-greedy : de temps en temps on explore un autre bon candidat
+      let choice = scored[0];
+      if (scored.length > 1 && Math.random() < EXPLORE_RATE) {
+        const top = scored.slice(0, Math.min(EXPLORE_TOP, scored.length));
+        choice = top[Math.floor(Math.random() * top.length)];
+      }
+      if (choice.adjusted <= 0 && picked.length > 0) break;
+
+      const chosen = pool.splice(choice.index, 1)[0];
+      for (const name of artistNames(chosen.song)) {
+        artistCount[name] = (artistCount[name] || 0) + 1;
+      }
+      const album = albumName(chosen.song);
+      if (album) albumCount[album] = (albumCount[album] || 0) + 1;
+      picked.push({
+        song: chosen.song,
+        score: chosen.base,
+        reason: this.reason(chosen.song, profile, seed),
+      });
+    }
+
+    return picked;
+  }
+
+  /** Version simplifiée : renvoie uniquement les morceaux */
+  public async recommend(seed: SongType | undefined, count = 6): Promise<SongType[]> {
+    const detailed = await this.recommendDetailed(seed, count);
+    return detailed.map((entry) => entry.song);
   }
 
   /**
@@ -224,10 +315,16 @@ class Recommender {
     const dataStore = useDataStore();
     const seed =
       dataStore.playList[dataStore.playList.length - 1] || dataStore.historyList[0] || undefined;
-    const songs = await this.recommend(seed, count);
-    if (!songs.length) return 0;
-    dataStore.playList.push(...songs);
-    return songs.length;
+    const picks = await this.recommendDetailed(seed, count);
+    if (!picks.length) return 0;
+    dataStore.playList.push(...picks.map((pick) => pick.song));
+    this.lastReasons = picks.map((pick) => `${pick.song.name} — ${pick.reason}`);
+    try {
+      window.logger?.info?.(`[recommender] suite ajoutée:\n${this.lastReasons.join("\n")}`);
+    } catch {
+      // journalisation optionnelle
+    }
+    return picks.length;
   }
 }
 

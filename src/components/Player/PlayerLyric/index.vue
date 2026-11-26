@@ -93,6 +93,7 @@
 import { usePlayerController } from "@/core/player/PlayerController";
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
 import { openSetting, openCopyLyrics } from "@/utils/modal";
+import { isCapacitorNative } from "@/utils/env";
 
 const musicStore = useMusicStore();
 const settingStore = useSettingStore();
@@ -107,8 +108,15 @@ const currentSongId = computed(() => musicStore.playSong?.id as number | undefin
 // 实时播放进度
 const playSeek = ref<number>(player.getSeek() + statusStore.getSongOffset(musicStore.playSong?.id));
 
-// 实时更新播放进度
+// 实时更新播放进度(移动端降频:省电与降温)
+const lyricThrottleMs = isCapacitorNative ? 100 : 0;
+let lastLyricTick = 0;
 const { pause: pauseSeek, resume: resumeSeek } = useRafFn(() => {
+  if (lyricThrottleMs) {
+    const now = performance.now();
+    if (now - lastLyricTick < lyricThrottleMs) return;
+    lastLyricTick = now;
+  }
   const songId = musicStore.playSong?.id;
   const offsetTime = statusStore.getSongOffset(songId);
   playSeek.value = player.getSeek() + offsetTime;

@@ -1,15 +1,15 @@
 <template>
-  <div :class="['background', settingStore.playerBackgroundType]">
+  <div :class="['background', backgroundType]">
     <Transition name="fade" mode="out-in">
       <!-- 背景色 -->
       <div
-        v-if="settingStore.playerBackgroundType === 'color'"
+        v-if="backgroundType === 'color'"
         :key="musicStore.songCover"
         class="color"
       />
       <!-- 背景模糊 -->
       <s-image
-        v-else-if="settingStore.playerBackgroundType === 'blur'"
+        v-else-if="backgroundType === 'blur'"
         :src="musicStore.songCover"
         :observe-visibility="false"
         class="bg-img"
@@ -17,7 +17,7 @@
       />
       <!-- 流体效果 -->
       <BackgroundRender
-        v-else-if="settingStore.playerBackgroundType === 'animation'"
+        v-else-if="backgroundType === 'animation'"
         :album="musicStore.songCover"
         :fps="settingStore.playerBackgroundFps ?? 60"
         :flowSpeed="flowSpeed"
@@ -32,11 +32,19 @@
 <script setup lang="ts">
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
 import { usePlayerController } from "@/core/player/PlayerController";
+import { isCapacitorNative } from "@/utils/env";
 
 const musicStore = useMusicStore();
 const settingStore = useSettingStore();
 const statusStore = useStatusStore();
 const player = usePlayerController();
+
+// Mobile : le fond « animes » (fluide WebGL) est tres gourmand en GPU/batterie.
+// On le remplace par une couleur unie sur natif.
+const backgroundType = computed(() => {
+  if (isCapacitorNative && settingStore.playerBackgroundType === "animation") return "color";
+  return settingStore.playerBackgroundType;
+});
 
 // 低频音量
 const lowFreqVolume = ref(1.0);

@@ -12,6 +12,8 @@
 </template>
 
 <script lang="ts" setup>
+import { isCapacitorNative } from "@/utils/env";
+
 const props = defineProps<{
   text?: string;
   // 滚动速度 (px/frame)
@@ -60,6 +62,9 @@ const updateScroll = () => {
 let animationId: number | null = null;
 let scrollTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
+// 移动端降频:每 ~50ms 才写一次 DOM(省电/降温)
+const SCROLL_PAINT_MS = 50;
+
 // 开始滚动
 const startScrolling = () => {
   stopScrolling();
@@ -67,15 +72,24 @@ const startScrolling = () => {
   const scrollSpeed = props.speed || 0.5;
 
   let currentPos = 0;
-  const scroll = () => {
+  let lastTime = 0;
+  let lastPaint = 0;
+  const scroll = (time?: number) => {
     if (!textRef.value || !textContainerRef.value || !scrollWrapperRef.value) return;
+    const now = time ?? performance.now();
+    const dt = lastTime ? Math.min(now - lastTime, 100) : 16.7;
+    lastTime = now;
+    // 位移按真实时间累加,降频后速度保持一致
+    currentPos -= scrollSpeed * (dt / 16.7);
     // 当滚动到足以显示完整克隆内容时重置
     if (currentPos <= -textRef.value.scrollWidth - gap) {
       currentPos = 0;
-    } else {
-      currentPos -= scrollSpeed;
     }
-    scrollWrapperRef.value.style.transform = `translateX(${currentPos}px)`;
+    // 移动端降低 DOM 写入频率
+    if (!isCapacitorNative || now - lastPaint >= SCROLL_PAINT_MS) {
+      lastPaint = now;
+      scrollWrapperRef.value.style.transform = `translateX(${currentPos}px)`;
+    }
     animationId = requestAnimationFrame(scroll);
   };
   // 延迟启动滚动

@@ -418,3 +418,29 @@ audio {
     }
   }
 }
+
+// =============================================================
+// Optimisations mobile (batterie / chauffe) — actives sur natif
+// =============================================================
+html.is-native {
+  // 1) Couper les flous GPU (backdrop-filter) : tres couteux sur iOS,
+  //    surtout lorsqu'ils sont recomposites a chaque frame (lecteur/paroles).
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  // 2) Fond du lecteur : eviter le tres gros flou plein ecran (blur 80px)
+  .background.blur .bg-img {
+    filter: blur(36px) contrast(1.1) !important;
+    transform: scale(1.12) !important;
+  }
+
+  // 3) Flou plein ecran du lecteur (fallback si present)
+  .full-player {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

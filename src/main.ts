@@ -68,6 +68,11 @@ app.config.errorHandler = (err, _instance, info) => {
 // app
 app.mount("#app");
 
+// Mobile : marqueur pour les optimisations CSS (batterie / chauffe)
+if (isCapacitorNative) {
+  document.documentElement.classList.add("is-native");
+}
+
 // 语言设置同步
 const settings = useSettingStore();
 if (!settings.language) {
