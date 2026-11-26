@@ -70,27 +70,42 @@ console.log(`[ios-prepare] en-têtes Node copiés -> ${includeTarget}`);
 
 /** 4. Ajouter le header search path au Package.swift généré */
 const packageSwiftPath = path.join(spmPluginDir, "Package.swift");
-let packageSwift = await readFile(packageSwiftPath, "utf8");
-let packageSwiftChanged = false;
-if (!packageSwift.includes("headerSearchPath")) {
-  packageSwift = packageSwift.replace(
-    /(\n\s*)path:\s*"\."/,
-    '$1exclude: ["include"],$1cSettings: [.headerSearchPath("include/node")],$1path: "."',
+const packageSwift = await readFile(packageSwiftPath, "utf8");
+
+// SwiftPM impose l'ordre : path -> exclude -> publicHeadersPath -> cSettings.
+// On retire d'abord toute ancienne version du patch, puis on réinsère au bon endroit.
+const keptLines = packageSwift
+  .split(/\r?\n/)
+  .filter(
+    (line) =>
+      !line.includes('exclude: ["include"]') &&
+      !line.includes('headerSearchPath("include/node")'),
   );
-  packageSwiftChanged = true;
-} else if (!packageSwift.includes('exclude: ["include"]')) {
-  // Ancienne version du patch (sans exclude) : on ajoute l'exclusion.
-  packageSwift = packageSwift.replace(
-    /(\n\s*)cSettings: \[\.headerSearchPath\("include\/node"\)\],/,
-    '$1exclude: ["include"],$1cSettings: [.headerSearchPath("include/node")],',
-  );
-  packageSwiftChanged = true;
+const patchedLines = [];
+let hasExclude = false;
+let hasCSettings = false;
+for (const line of keptLines) {
+  patchedLines.push(line);
+  if (/^\s*path:\s*"\."\s*,?\s*$/.test(line)) {
+    patchedLines.push('            exclude: ["include"],');
+    hasExclude = true;
+  }
+  if (/^\s*publicHeadersPath:\s*"\."\s*,?\s*$/.test(line)) {
+    patchedLines.push('            cSettings: [.headerSearchPath("include/node")],');
+    hasCSettings = true;
+  }
 }
-if (packageSwiftChanged) {
-  await writeFile(packageSwiftPath, packageSwift, "utf8");
+const patchedPackageSwift = patchedLines.join("\n");
+if (patchedPackageSwift !== packageSwift) {
+  await writeFile(packageSwiftPath, patchedPackageSwift, "utf8");
   console.log("[ios-prepare] Package.swift: exclude + headerSearchPath appliqués");
 } else {
   console.log("[ios-prepare] Package.swift: déjà à jour");
+}
+if (!hasExclude || !hasCSettings) {
+  console.warn(
+    "[ios-prepare] Package.swift: emplacement inattendu, vérifiez le fichier manuellement",
+  );
 }
 
 /** 5. Vérifier les chemins /public/ dans la copie SPM de CDVNodeJS.mm */
