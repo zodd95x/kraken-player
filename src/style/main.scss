@@ -73,10 +73,20 @@
   }
 }
 
+html,
 body {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
 }
 
 a,
@@ -91,6 +101,12 @@ audio {
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+// Zone sûre iOS (encoche + home indicator)
+#app-layout {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 // text-hidden
@@ -156,6 +172,21 @@ audio {
     .n-message {
       border-radius: 12px;
     }
+  }
+}
+
+// Mobile : la barre d'onglets + le mini-lecteur occupent le bas
+@media (max-width: 1023px) {
+  .n-modal {
+    max-width: calc(100vw - 24px);
+  }
+
+  .n-message-container {
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .n-drawer .n-drawer-content {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 

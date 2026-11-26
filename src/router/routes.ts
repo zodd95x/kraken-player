@@ -55,6 +55,12 @@ const appRoutes: Array<RouteRecordRaw> = [
       },
     ],
   },
+  // Recherche mobile (point d'entrée sans mot-clé)
+  {
+    path: "/search-start",
+    name: "search-start",
+    component: () => import("@/views/Search/MobileSearch.vue"),
+  },
   // 发现
   {
     path: "/discover",
@@ -251,6 +257,12 @@ const appRoutes: Array<RouteRecordRaw> = [
     meta: { needApp: true },
     component: () => import("@/views/Download/layout.vue"),
     alias: ["/download/downloaded", "/download/downloading"],
+  },
+  // Téléchargements mobile (fichiers stockés dans l'app)
+  {
+    path: "/downloads",
+    name: "downloads",
+    component: () => import("@/views/Download/MobileDownloads.vue"),
   },
   // 本地歌曲
   {

@@ -444,4 +444,22 @@ onMounted(() => {
     transform: scale(1);
   }
 }
+
+// Mobile
+@media (max-width: 768px) {
+  .world-radio-page {
+    .radio-header {
+      flex-direction: column;
+      align-items: stretch;
+
+      .header-left .title-row .title {
+        font-size: 22px;
+      }
+    }
+
+    .header-right {
+      justify-content: flex-end;
+    }
+  }
+}
 </style>

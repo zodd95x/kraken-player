@@ -1,5 +1,5 @@
 import { useSettingStore } from "@/stores";
-import { checkIsolationSupport, isElectron } from "@/utils/env";
+import { checkIsolationSupport, isCapacitorNative, isElectron } from "@/utils/env";
 import { TypedEventTarget } from "@/utils/TypedEventTarget";
 import { AudioElementPlayer } from "../audio-player/AudioElementPlayer";
 import { AUDIO_EVENTS, type AudioEventMap } from "../audio-player/BaseAudioPlayer";
@@ -147,6 +147,15 @@ class AudioManager extends TypedEventTarget<AudioEventMap> implements IPlaybackE
     },
   ): Promise<void> {
     // MPV 不支持 Web Audio API 级别的 Crossfade，回退到普通播放
+    if (isCapacitorNative) {
+      this.stop();
+      options.onSwitch?.();
+      await this.play(url, {
+        autoPlay: options.autoPlay ?? true,
+        seek: options.seek,
+      });
+      return;
+    }
     if (this.engineType === "mpv") {
       this.stop();
       if (options.onSwitch) options.onSwitch();

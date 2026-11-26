@@ -139,7 +139,7 @@
     <n-flex :size="8" align="center" justify="center" class="play-control">
       <!-- 随机按钮 -->
       <template v-if="musicStore.playSong.type !== 'radio' && !statusStore.personalFmMode">
-        <div class="play-icon" @click.stop="player.toggleShuffle()">
+        <div class="play-icon shuffle" @click.stop="player.toggleShuffle()">
           <SvgIcon
             :name="statusStore.shuffleIcon"
             :size="20"
@@ -150,7 +150,7 @@
       <!-- 不喜欢 -->
       <div
         v-if="statusStore.personalFmMode"
-        class="play-icon"
+        class="play-icon dislike"
         v-debounce="
           () =>
             songManager.personalFMTrash(musicStore.personalFMSong?.id, () =>
@@ -161,7 +161,7 @@
         <SvgIcon class="icon" :size="18" name="ThumbDown" />
       </div>
       <!-- 上一曲 -->
-      <div v-else class="play-icon" v-debounce="() => player.nextOrPrev('prev')">
+      <div v-else class="play-icon prev" v-debounce="() => player.nextOrPrev('prev')">
         <SvgIcon :size="26" name="SkipPrev" />
       </div>
       <!-- 播放暂停 -->
@@ -187,12 +187,12 @@
         </template>
       </n-button>
       <!-- 下一曲 -->
-      <div class="play-icon" v-debounce="() => player.nextOrPrev('next')">
+      <div class="play-icon next" v-debounce="() => player.nextOrPrev('next')">
         <SvgIcon :size="26" name="SkipNext" />
       </div>
       <!-- 循环按钮 -->
       <template v-if="musicStore.playSong.type !== 'radio' && !statusStore.personalFmMode">
-        <div class="play-icon" @click.stop="player.toggleRepeat()">
+        <div class="play-icon repeat" @click.stop="player.toggleRepeat()">
           <SvgIcon
             :name="statusStore.repeatIcon"
             :size="20"
@@ -673,19 +673,59 @@ const goCreatorOrRadioPage = () => {
       }
     }
   }
-  @media (max-width: 1024px) {
-    .play-menu {
-      .time-container {
-        display: none !important;
+  @media (max-width: 1023px) {
+    height: 64px;
+    padding: 0 12px;
+    grid-template-columns: 1fr auto auto;
+
+    &.show {
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .play-data {
+      max-width: none;
+      padding-left: 56px;
+
+      .cover {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+
+        :deep(img) {
+          width: 44px;
+          height: 44px;
+        }
+      }
+
+      .info .data .name {
+        font-size: 14px;
       }
     }
-  }
-  @media (max-width: 810px) {
-    grid-template-columns: 1fr auto auto;
+
     .play-control {
-      margin: 0 0 0 12px;
+      margin: 0 0 0 6px;
+
       .play-icon {
+        width: 34px;
+        height: 34px;
+      }
+
+      .play-icon.shuffle,
+      .play-icon.repeat {
         display: none;
+      }
+
+      .play-pause {
+        --n-width: 40px;
+        --n-height: 40px;
+      }
+    }
+
+    .play-menu {
+      margin-left: 4px;
+
+      .time-container {
+        display: none !important;
       }
     }
   }

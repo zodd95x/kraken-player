@@ -59,6 +59,7 @@ declare module 'vue' {
     McpStatusCard: typeof import('./src/components/Setting/components/McpStatusCard.vue')['default']
     Menu: typeof import('./src/components/Layout/Menu.vue')['default']
     MobileSongMenu: typeof import('./src/components/Menu/MobileSongMenu.vue')['default']
+    MobileTabBar: typeof import('./src/components/Layout/MobileTabBar.vue')['default']
     NA: typeof import('naive-ui')['NA']
     NAlert: typeof import('naive-ui')['NAlert']
     Nav: typeof import('./src/components/Layout/Nav.vue')['default']

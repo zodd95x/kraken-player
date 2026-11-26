@@ -118,6 +118,8 @@
     <PlayerProvider>
       <FullPlayer />
     </PlayerProvider>
+    <!-- 底部标签栏 (mobile) -->
+    <MobileTabBar />
   </div>
 </template>
 
@@ -127,6 +129,7 @@ import { useBlobURLManager } from "@/core/resource/BlobURLManager";
 import { isElectron } from "@/utils/env";
 import { useMobile } from "@/composables/useMobile";
 import { useInit } from "@/composables/useInit";
+import MobileTabBar from "@/components/Layout/MobileTabBar.vue";
 
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
@@ -229,11 +232,15 @@ onMounted(() => {
   }
   #main-content {
     top: 70px;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     background-color: transparent;
     transition: bottom 0.3s;
     overscroll-behavior: contain;
     :deep(.n-layout-scroll-container) {
       overscroll-behavior: contain;
+    }
+    @media (min-width: 1024px) {
+      bottom: 0;
     }
     .router-view {
       position: relative;
@@ -247,7 +254,10 @@ onMounted(() => {
   }
   &.show-player {
     #main-content {
-      bottom: 80px;
+      bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+      @media (min-width: 1024px) {
+        bottom: 80px;
+      }
     }
   }
   &.show-full-player {

@@ -1,4 +1,5 @@
 import { useSettingStore } from "@/stores";
+import { isCapacitorNative } from "@/utils/env";
 import { TypedEventTarget } from "@/utils/TypedEventTarget";
 import type { IExtendedAudioContext } from "@/types/audio/context";
 import { AudioEffectManager } from "./AudioEffectManager";
@@ -75,6 +76,8 @@ export abstract class BaseAudioPlayer
 
   /** 初始化状态 */
   protected isInitialized = false;
+  /** 移动端：sortie audio directe (sans AudioContext) pour l'arrière-plan */
+  protected directOutput = false;
   /** 目标音量 (0-1) */
   protected volume: number = 1;
   /** ReplayGain 增益 (1.0 = 0dB) */
@@ -95,6 +98,16 @@ export abstract class BaseAudioPlayer
    */
   public init() {
     if (this.isInitialized) return;
+
+    // Sur iOS/Android, un AudioContext est suspendu quand l'écran se verrouille.
+    // On laisse donc l'HTMLAudioElement sortir directement vers le système :
+    // la lecture continue en arrière-plan et on économise le CPU du graphe Web Audio.
+    if (isCapacitorNative) {
+      this.directOutput = true;
+      this.isInitialized = true;
+      this.applyDirectVolume(this.volume * this.replayGain);
+      return;
+    }
 
     try {
       this.audioCtx = getSharedAudioContext();
@@ -160,6 +173,12 @@ export abstract class BaseAudioPlayer
    * 子类应在此处创建 SourceNode 并连接到 this.inputNode
    */
   protected abstract onGraphInitialized(): void;
+
+  /**
+   * Applique le volume directement au moteur natif (sans AudioContext).
+   * Les sous-classes qui utilisent un HTMLAudioElement surchargent cette méthode.
+   */
+  protected applyDirectVolume(_value: number): void {}
 
   /**
    * 播放音频
@@ -342,6 +361,11 @@ export abstract class BaseAudioPlayer
    * @param curve 渐变曲线
    */
   protected applyFadeTo(targetValue: number, duration: number, curve: FadeCurve = "linear") {
+    if (this.directOutput) {
+      // Pas de AudioContext en mode natif : on applique le volume directement.
+      this.applyDirectVolume(targetValue);
+      return;
+    }
     if (!this.gainNode || !this.audioCtx) return;
 
     const currentTime = this.audioCtx.currentTime;

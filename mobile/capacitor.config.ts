@@ -12,7 +12,10 @@ const config: CapacitorConfig = {
   loggingBehavior: "debug",
   initialFocus: true,
   ios: {
-    contentInset: "always",
+    // La WebView occupe tout l'écran ; les zones sûres sont gérées en CSS
+    // (env(safe-area-inset-*)) pour éviter le contenu décalé et le footer caché.
+    contentInset: "never",
+    scrollEnabled: false,
     backgroundColor: "#000000",
     preferredContentMode: "mobile",
     limitsNavigationsToAppBoundDomains: false,

@@ -26,7 +26,7 @@ import {
   useSettingStore,
   useStatusStore,
 } from "@/stores";
-import { isElectron } from "@/utils/env";
+import { isCapacitorNative, isElectron } from "@/utils/env";
 import { renderIcon } from "@/utils/helper";
 import { openCreatePlaylist } from "@/utils/modal";
 import {
@@ -135,6 +135,13 @@ const menuOptions = computed<MenuOption[] | MenuGroupOption[]>(() => {
               () => t("nav.downloads"),
             ),
           show: isElectron && !settingStore.sidebarHide.hideDownload,
+          icon: renderIcon("Download"),
+        },
+        {
+          key: "downloads",
+          link: "downloads",
+          label: () => t("nav.downloads"),
+          show: isCapacitorNative,
           icon: renderIcon("Download"),
         },
         {

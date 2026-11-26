@@ -269,8 +269,9 @@ onMounted(() => {
       width: 100%;
     }
     &.focus {
-      left: -52px;
-      width: calc(100% + 52px);
+      left: 0;
+      width: 100%;
+      z-index: 102;
       .search-input {
         width: 100%;
       }

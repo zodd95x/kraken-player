@@ -448,3 +448,35 @@ const selectCountry = (code: string) => {
   }
 }
 </style>
+
+<style lang="scss" scoped>
+// Mobile : sélecteur de pays en feuille du bas
+@media (max-width: 768px) {
+  .country-select-dropdown {
+    .country-pill {
+      width: auto;
+      min-width: 130px;
+    }
+
+    .country-mask {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .country-dropdown-panel {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      top: auto;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      width: auto;
+      max-height: 72vh;
+
+      .panel-scroll {
+        max-height: 52vh !important;
+      }
+    }
+  }
+}
+</style>

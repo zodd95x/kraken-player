@@ -267,6 +267,13 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(80px);
   overflow: hidden;
   z-index: 1000;
+
+  @media (max-width: 1023px) {
+    // Moins de flou = moins de GPU/batterie sur iPhone
+    backdrop-filter: blur(24px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
   .lrc-instant {
     position: absolute;
     top: 0;

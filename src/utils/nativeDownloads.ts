@@ -26,6 +26,8 @@ export type NativeDownloadEntry = {
   size?: number;
   quality?: string;
   cover?: string;
+  /** Durée en millisecondes (comme SongType.duration) */
+  duration?: number;
   downloadedAt: number;
 };
 
@@ -238,6 +240,7 @@ export const downloadSongToDevice = async (
     size,
     quality,
     cover: song.cover,
+    duration: song.duration,
     downloadedAt: Date.now(),
   };
 

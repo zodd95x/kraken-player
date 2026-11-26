@@ -5,6 +5,7 @@ import {
   type AudioEventType,
 } from "./BaseAudioPlayer";
 import type { EngineCapabilities } from "./IPlaybackEngine";
+import { isCapacitorNative } from "@/utils/env";
 import { useSettingStore } from "@/stores";
 
 /**
@@ -29,12 +30,20 @@ export class AudioElementPlayer extends BaseAudioPlayer {
   private static readonly SEEK_LOCK_TIMEOUT = 2000;
 
   /** 引擎能力描述 */
-  public override readonly capabilities: EngineCapabilities = {
-    supportsRate: true,
-    supportsSinkId: true,
-    supportsEqualizer: true,
-    supportsSpectrum: true,
-  };
+  public override readonly capabilities: EngineCapabilities = isCapacitorNative
+    ? {
+        // Sortie directe sur mobile : pas de graphe Web Audio (arrière-plan + batterie)
+        supportsRate: true,
+        supportsSinkId: true,
+        supportsEqualizer: false,
+        supportsSpectrum: false,
+      }
+    : {
+        supportsRate: true,
+        supportsSinkId: true,
+        supportsEqualizer: true,
+        supportsSpectrum: true,
+      };
 
   constructor() {
     super();
@@ -73,6 +82,11 @@ export class AudioElementPlayer extends BaseAudioPlayer {
     } catch (error) {
       console.error("[AudioElementPlayer] SourceNode 创建失败", error);
     }
+  }
+
+  /** Mode natif : le volume est appliqué directement à l'élément audio */
+  protected override applyDirectVolume(value: number): void {
+    this.audioElement.volume = Math.max(0, Math.min(1, value));
   }
 
   /**
