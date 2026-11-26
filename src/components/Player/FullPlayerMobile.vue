@@ -1,16 +1,24 @@
 <template>
   <div class="full-player-mobile">
-    <!-- 顶部功能栏 -->
+    <!-- Barre du haut : fermer (gauche) + paroles (droite, comme sur PC) -->
     <div class="top-bar">
       <div class="btn" @click.stop="statusStore.showFullPlayer = false">
         <SvgIcon name="Down" :size="26" />
       </div>
+      <div
+        v-if="hasLyric"
+        :class="['btn', { open: statusStore.pureLyricMode }]"
+        :title="statusStore.pureLyricMode ? 'Masquer les paroles' : 'Afficher les paroles'"
+        @click.stop="statusStore.pureLyricMode = !statusStore.pureLyricMode"
+      >
+        <SvgIcon name="TextPlay" :size="24" />
+      </div>
     </div>
 
-    <!-- Une seule page verticale défilable : pochette / infos / progression / contrôles / paroles -->
-    <div class="mobile-page" @click.stop>
+    <!-- Vue lecteur : pochette + infos + progression + contrôles (fixe, non défilable) -->
+    <div v-show="!pureMode" class="view player-view">
       <!-- 封面 -->
-      <div class="cover-section">
+      <div class="cover-wrap">
         <PlayerCover :no-lyric="true" />
       </div>
 
@@ -51,10 +59,10 @@
           </div>
         </div>
 
-        <!-- 进度条 -->
+        <!-- 进度(waveform / visualiseur) -->
         <div class="progress-section">
           <span class="time" @click="toggleTimeFormat">{{ timeDisplay[0] }}</span>
-          <PlayerSlider class="player" :show-tooltip="false" />
+          <WaveformProgress class="wave" />
           <span class="time" @click="toggleTimeFormat">{{ timeDisplay[1] }}</span>
         </div>
 
@@ -116,9 +124,14 @@
           <div v-else class="placeholder"></div>
         </div>
       </div>
+    </div>
 
-      <!-- 歌词（页面下方，独立滚动） -->
-      <div v-if="hasLyric" class="lyric-section">
+    <!-- Vue paroles (plein écran, comme le mode « paroles » du PC) -->
+    <div v-if="pureMode" class="view lyric-view">
+      <div class="lyric-head">
+        <PlayerData :center="true" :light="false" class="mobile-data" />
+      </div>
+      <div class="lyric-body">
         <PlayerLyric />
       </div>
     </div>
@@ -141,6 +154,9 @@ const player = usePlayerController();
 const { timeDisplay, toggleTimeFormat } = useTimeFormat();
 
 const hasLyric = computed(() => musicStore.isHasLrc && musicStore.playSong.type !== "radio");
+
+/** Mode « paroles » (même drapeau que le bouton du PC), actif seulement si la piste a des paroles */
+const pureMode = computed(() => hasLyric.value && statusStore.pureLyricMode);
 
 // État de téléchargement (natif uniquement)
 const isCurrentDownloaded = ref(false);
@@ -179,222 +195,235 @@ const handleDownloadClick = async () => {
 
 <style lang="scss" scoped>
 .full-player-mobile {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
 
+  // Zone du haut (fait partie de la zone sûre du lecteur plein écran)
   .top-bar {
     position: absolute;
     top: 0;
-    width: 100%;
-    height: 60px;
-    flex-shrink: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    padding: 0 20px;
-    z-index: 10;
-    pointer-events: none;
+    justify-content: space-between;
+    padding: 0 12px;
+    z-index: 20;
     .btn {
-      pointer-events: auto;
-      width: 40px;
-      height: 40px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: background-color 0.2s;
-      flex-shrink: 0;
+      transition:
+        background-color 0.2s,
+        opacity 0.2s;
+      .n-icon {
+        color: rgb(var(--main-cover-color));
+        opacity: 0.75;
+      }
+      &.open .n-icon {
+        opacity: 1;
+      }
       &:active {
         background-color: rgba(255, 255, 255, 0.1);
       }
-      .n-icon {
-        color: rgb(var(--main-cover-color));
-        opacity: 0.8;
-      }
     }
   }
 
-  // Page unique DÉFILABLE : jamais figée, pas de débordement
-  .mobile-page {
-    flex: 1;
+  // Les deux vues occupent toute la surface (pas de scroll -> le curseur reste glissable)
+  .view {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-    padding: 0 20px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
-  // Boîte de la pochette : taille FIXE, ne rétrécit pas (sinon débordement sur le titre)
-  .cover-section {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 60px;
-    margin-bottom: 20px;
+  // ---------- Vue lecteur ----------
+  .player-view {
+    padding: 56px 22px 8px;
+    gap: 10px;
 
-    :deep(.player-cover) {
-      width: 58vw;
-      max-width: 58vw;
-      height: 58vw;
-      transform: none;
-    }
-    :deep(.player-cover.record) {
-      width: 52vw;
-      max-width: 52vw;
-      height: 52vw;
-      margin-bottom: 0;
-      .cover-img {
-        width: 100%;
-        height: 100%;
+    .cover-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+
+      :deep(.player-cover) {
+        width: min(84vw, 50vh);
+        max-width: min(84vw, 50vh);
+        height: auto;
+      }
+      :deep(.player-cover.record) {
+        max-width: min(74vw, 44vh);
+        margin-bottom: 0;
       }
     }
-  }
 
-  .info-group {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-
-    .song-info-bar {
+    .info-group {
       width: 100%;
+      flex: 0 0 auto;
       display: flex;
-      justify-content: space-between;
-      margin-bottom: 20px;
-      .info-section {
-        flex: 1;
-        min-width: 0;
-        margin-right: 16px;
-        :deep(.mobile-data) {
-          width: 100%;
-          max-width: 100%;
-          .name {
-            margin-left: 0;
+      flex-direction: column;
+
+      .song-info-bar {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 14px;
+        .info-section {
+          flex: 1;
+          min-width: 0;
+          margin-right: 16px;
+          :deep(.mobile-data) {
+            width: 100%;
+            max-width: 100%;
+            .name {
+              margin-left: 0;
+            }
           }
         }
-      }
-      .info-actions {
-        display: flex;
-        padding-top: 22px;
-        gap: 16px;
-        flex-shrink: 0;
-        .action-btn {
+        .info-actions {
           display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 40px;
-          height: 40px;
-          border-radius: 50%;
-          cursor: pointer;
-          transition: background-color 0.2s;
-          &:active {
-            background-color: rgba(255, 255, 255, 0.1);
-          }
-          .n-icon {
-            color: rgb(var(--main-cover-color));
-            opacity: 0.6;
-            transition:
-              opacity 0.2s,
-              transform 0.2s;
-            &.liked {
-              fill: rgb(var(--main-cover-color));
-              opacity: 1;
+          padding-top: 16px;
+          gap: 14px;
+          flex-shrink: 0;
+          .action-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            &:active {
+              background-color: rgba(255, 255, 255, 0.1);
+            }
+            .n-icon {
+              color: rgb(var(--main-cover-color));
+              opacity: 0.6;
+              transition:
+                opacity 0.2s,
+                transform 0.2s;
+              &.liked {
+                fill: rgb(var(--main-cover-color));
+                opacity: 1;
+              }
             }
           }
         }
       }
-    }
 
-    .progress-section {
-      display: flex;
-      align-items: center;
-      margin: 0 4px 26px;
-      .time {
-        font-size: 12px;
-        opacity: 0.6;
-        width: 40px;
-        text-align: center;
-        color: rgb(var(--main-cover-color));
-        font-variant-numeric: tabular-nums;
+      .progress-section {
+        display: flex;
+        align-items: center;
+        margin: 0 2px 14px;
+        .time {
+          font-size: 12px;
+          opacity: 0.6;
+          width: 40px;
+          text-align: center;
+          color: rgb(var(--main-cover-color));
+          font-variant-numeric: tabular-nums;
+        }
+        .wave {
+          flex: 1;
+          margin: 0 8px;
+        }
       }
-      .n-slider {
-        margin: 0 12px;
-      }
-    }
 
-    .control-section {
-      width: 100%;
-      max-width: 400px;
-      margin: 0 auto 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 10px;
-      .placeholder {
-        width: 24px;
-      }
-      .mode-btn {
-        opacity: 0.8;
-        cursor: pointer;
-        width: 40px;
-        height: 40px;
+      .control-section {
+        width: 100%;
+        max-width: 400px;
+        margin: 0 auto;
         display: flex;
         align-items: center;
-        justify-content: center;
-        .n-icon {
+        justify-content: space-between;
+        padding: 0 10px;
+        .placeholder {
+          width: 24px;
+        }
+        .mode-btn {
+          opacity: 0.8;
+          cursor: pointer;
+          width: 40px;
+          height: 40px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          .n-icon {
+            color: rgb(var(--main-cover-color));
+          }
+        }
+        .ctrl-btn {
+          cursor: pointer;
+          width: 50px;
+          height: 50px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          .n-icon {
+            color: rgb(var(--main-cover-color));
+          }
+        }
+        .play-btn {
+          width: 60px;
+          height: 60px;
+          font-size: 26px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: transform 0.2s;
+          background-color: rgba(var(--main-cover-color), 0.2);
           color: rgb(var(--main-cover-color));
-        }
-      }
-      .ctrl-btn {
-        cursor: pointer;
-        width: 50px;
-        height: 50px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        .n-icon {
-          color: rgb(var(--main-cover-color));
-        }
-      }
-      .play-btn {
-        width: 60px;
-        height: 60px;
-        font-size: 26px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: transform 0.2s;
-        background-color: rgba(var(--main-cover-color), 0.2);
-        color: rgb(var(--main-cover-color));
-        &.n-button--primary-type {
-          --n-color: rgba(var(--main-cover-color), 0.14);
-          --n-color-hover: rgba(var(--main-cover-color), 0.2);
-          --n-color-focus: rgba(var(--main-cover-color), 0.2);
-          --n-color-pressed: rgba(var(--main-cover-color), 0.12);
-        }
-        &:active {
-          transform: scale(0.95);
+          &.n-button--primary-type {
+            --n-color: rgba(var(--main-cover-color), 0.14);
+            --n-color-hover: rgba(var(--main-cover-color), 0.2);
+            --n-color-focus: rgba(var(--main-cover-color), 0.2);
+            --n-color-pressed: rgba(var(--main-cover-color), 0.12);
+          }
+          &:active {
+            transform: scale(0.95);
+          }
         }
       }
     }
   }
 
-  // Paroles : sous les contrôles, défilement interne
-  .lyric-section {
-    flex: 0 0 auto;
-    height: 42vh;
-    min-height: 220px;
-    margin-top: 12px;
+  // ---------- Vue paroles ----------
+  .lyric-view {
+    padding: 64px 8px 12px;
+
+    .lyric-head {
+      flex: 0 0 auto;
+      width: 100%;
+      padding: 0 16px 8px;
+      :deep(.mobile-data) {
+        width: 100%;
+        max-width: 100%;
+      }
+    }
+    .lyric-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+
+      :deep(.player-lyric) {
+        width: 100%;
+        height: 100%;
+      }
+    }
   }
 }
 </style>
