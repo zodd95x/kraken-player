@@ -85,14 +85,22 @@ const patchedLines = [];
 let hasExclude = false;
 let hasCSettings = false;
 for (const line of keptLines) {
-  patchedLines.push(line);
-  if (/^\s*path:\s*"\."\s*,?\s*$/.test(line)) {
-    patchedLines.push('            exclude: ["include"],');
-    hasExclude = true;
-  }
-  if (/^\s*publicHeadersPath:\s*"\."\s*,?\s*$/.test(line)) {
-    patchedLines.push('            cSettings: [.headerSearchPath("include/node")],');
-    hasCSettings = true;
+  const isPath = /^\s*path:\s*"\."\s*,?\s*$/.test(line);
+  const isPublicHeaders = /^\s*publicHeadersPath:\s*"\."\s*,?\s*$/.test(line);
+  if (isPath || isPublicHeaders) {
+    // Normalise la virgule finale avant d'ajouter l'argument suivant.
+    const normalized = line.replace(/\s*$/, "").replace(/,?$/, ",");
+    patchedLines.push(normalized);
+    if (isPath) {
+      patchedLines.push('            exclude: ["include"],');
+      hasExclude = true;
+    }
+    if (isPublicHeaders) {
+      patchedLines.push('            cSettings: [.headerSearchPath("include/node")],');
+      hasCSettings = true;
+    }
+  } else {
+    patchedLines.push(line);
   }
 }
 const patchedPackageSwift = patchedLines.join("\n");
