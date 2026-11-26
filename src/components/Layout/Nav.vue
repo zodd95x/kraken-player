@@ -23,8 +23,9 @@
       <!-- 可拖拽 -->
       <div v-if="isDesktop" class="nav-drag" />
       <n-flex align="center">
-        <!-- IA -->
+        <!-- IA / MCP : réservé au bureau (aucun réglage MCP sur mobile) -->
         <n-button
+          v-if="isElectron"
           :focusable="false"
           :title="trSetting('MCP')"
           tertiary

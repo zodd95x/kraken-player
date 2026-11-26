@@ -5,6 +5,7 @@ import { msToS } from "@/utils/time";
 import type { SystemMediaEvent } from "@emi";
 import { throttle } from "lodash-es";
 import { usePlayerController } from "./PlayerController";
+import { getNativePlayer, hasNativePlayer } from "@/core/audio-player/native/NativeAudioPlayer";
 import {
   sendMediaMetadata,
   sendMediaPlayMode,
@@ -31,6 +32,13 @@ class MediaSessionManager {
    */
   private shouldUseNativeMedia(): boolean {
     return isElectron;
+  }
+
+  /**
+   * iOS : lecteur natif AVPlayer (écran verrouillé géré par le plugin natif).
+   */
+  private useIOSNative(): boolean {
+    return hasNativePlayer();
   }
 
   /**
@@ -119,6 +127,37 @@ class MediaSessionManager {
       if (settingStore.smtcOpen) return;
     }
 
+    // iOS natif (AVPlayer) : la session média est gérée par le plugin natif.
+    // On relie simplement les commandes de l'écran verrouillé au lecteur.
+    if (this.useIOSNative()) {
+      getNativePlayer()?.addListener("remoteCommand", (data) => {
+        const payload = (data ?? {}) as { command?: string; position?: number };
+        switch (payload.command) {
+          case "play":
+            player.play();
+            break;
+          case "pause":
+            player.pause();
+            break;
+          case "toggle":
+            player.playOrPause();
+            break;
+          case "next":
+            player.nextOrPrev("next");
+            break;
+          case "previous":
+            player.nextOrPrev("prev");
+            break;
+          case "seek":
+            if (payload.position != null) player.setSeek(payload.position * 1000);
+            break;
+          default:
+            break;
+        }
+      });
+      return;
+    }
+
     // Web API 初始化
     if ("mediaSession" in navigator) {
       const nav = navigator.mediaSession;
@@ -136,7 +175,7 @@ class MediaSessionManager {
    * 更新元数据
    */
   public async updateMetadata() {
-    if (!("mediaSession" in navigator) && !isElectron) return;
+    if (!("mediaSession" in navigator) && !isElectron && !hasNativePlayer()) return;
     const musicStore = useMusicStore();
     const settingStore = useSettingStore();
     const song = getPlaySongData();
@@ -147,6 +186,17 @@ class MediaSessionManager {
     this.metadataAbortController = new AbortController();
     const { signal } = this.metadataAbortController;
     const metadata = this.buildMetadata(song);
+    // iOS natif (AVPlayer)
+    if (this.useIOSNative() && settingStore.smtcOpen) {
+      getNativePlayer()?.updateMetadata({
+        title: metadata.title,
+        artist: metadata.artist,
+        album: metadata.album,
+        artwork: /^https?:/.test(metadata.coverUrl) ? metadata.coverUrl : undefined,
+        duration: song.duration,
+      });
+      return;
+    }
     // 原生插件
     if (this.shouldUseNativeMedia() && settingStore.smtcOpen) {
       try {
@@ -280,6 +330,16 @@ class MediaSessionManager {
     const settingStore = useSettingStore();
     if (!settingStore.smtcOpen) return;
 
+    // iOS natif (AVPlayer)
+    if (this.useIOSNative()) {
+      getNativePlayer()?.setProgress({
+        currentTime: position,
+        duration,
+        rate: this.currentRate,
+      });
+      return;
+    }
+
     // 原生插件
     if (this.shouldUseNativeMedia()) {
       if (immediate) {
@@ -300,6 +360,11 @@ class MediaSessionManager {
    * 更新播放状态
    */
   public updatePlaybackStatus(isPlaying: boolean) {
+    // iOS natif (AVPlayer)
+    if (this.useIOSNative()) {
+      getNativePlayer()?.setProgress({ rate: isPlaying ? this.currentRate : 0 });
+      return;
+    }
     // 发送到原生插件
     if (this.shouldUseNativeMedia()) {
       sendMediaPlayState(isPlaying ? "Playing" : "Paused");
@@ -311,6 +376,12 @@ class MediaSessionManager {
    */
   public updatePlaybackRate(rate: number) {
     this.currentRate = rate;
+
+    // iOS natif (AVPlayer)
+    if (this.useIOSNative()) {
+      getNativePlayer()?.setProgress({ rate });
+      return;
+    }
 
     if (this.shouldUseNativeMedia()) {
       sendMediaPlaybackRate(rate);

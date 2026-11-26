@@ -165,4 +165,36 @@ await addMissingImports("NodeJSRunner.hh", ["#import <Foundation/Foundation.h>"]
 await addMissingImports("NodeJSRunner.mm", ["#include <string.h>", "#include <stdlib.h>"]);
 await addMissingImports("CDVNodeJS.mm", ["#include <string.h>", "#include <stdlib.h>"]);
 
+/**
+ * 7. Enregistrer le plugin audio natif (AVPlayer) auprès de Capacitor.
+ *
+ * Capacitor ne découvre que les classes listées dans `packageClassList`
+ * (généré par `cap sync`). On y ajoute notre classe locale, compilée dans
+ * l'app (NativePlayerPlugin.swift), pour que la lecture continue en
+ * arrière-plan (écran verrouillé).
+ */
+const iosCapacitorConfig = path.join(mobileDir, "ios", "App", "App", "capacitor.config.json");
+if (existsSync(iosCapacitorConfig)) {
+  const rawConfig = await readFile(iosCapacitorConfig, "utf8");
+  let config = null;
+  try {
+    config = JSON.parse(rawConfig);
+  } catch {
+    config = null;
+  }
+  if (config && typeof config === "object") {
+    const classList = Array.isArray(config.packageClassList) ? config.packageClassList : [];
+    if (!classList.includes("NativePlayerPlugin")) {
+      classList.push("NativePlayerPlugin");
+      config.packageClassList = classList;
+      await writeFile(iosCapacitorConfig, `${JSON.stringify(config, null, "\t")}\n`, "utf8");
+      console.log("[ios-prepare] NativePlayerPlugin ajouté à packageClassList");
+    } else {
+      console.log("[ios-prepare] NativePlayerPlugin déjà enregistré");
+    }
+  }
+} else {
+  console.warn(`[ios-prepare] capacitor.config.json introuvable: ${iosCapacitorConfig}`);
+}
+
 console.log("[ios-prepare] terminé");

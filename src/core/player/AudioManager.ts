@@ -12,6 +12,7 @@ import type {
   PlayOptions,
 } from "../audio-player/IPlaybackEngine";
 import { MpvPlayer, useMpvPlayer } from "../audio-player/MpvPlayer";
+import { NativeAudioPlayer, hasNativePlayer } from "../audio-player/native/NativeAudioPlayer";
 import { getSharedAudioContext } from "../automix/SharedAudioContext";
 
 /**
@@ -48,6 +49,10 @@ class AudioManager extends TypedEventTarget<AudioEventMap> implements IPlaybackE
       mpvPlayer.init();
       this.engine = mpvPlayer;
       this.engineType = "mpv";
+    } else if (isCapacitorNative && hasNativePlayer()) {
+      // iOS : AVPlayer natif -> la lecture continue en arrière-plan (écran verrouillé).
+      this.engine = new NativeAudioPlayer();
+      this.engineType = "element";
     } else if (audioEngine === "ffmpeg" && checkIsolationSupport()) {
       this.engine = new FFmpegAudioPlayer();
       this.engineType = "ffmpeg";

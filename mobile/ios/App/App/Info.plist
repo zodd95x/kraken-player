@@ -33,6 +33,10 @@
 		<!-- Autorise la WebView à joindre l'API Node embarquée sur 127.0.0.1 -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- App personnelle (hors App Store) : autorise les URL audio HTTP des CDN
+		     NetEase pour AVPlayer (lecteur natif d'arrière-plan). -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>

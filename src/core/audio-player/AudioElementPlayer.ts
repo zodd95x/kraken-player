@@ -51,14 +51,21 @@ export class AudioElementPlayer extends BaseAudioPlayer {
     // Sur natif on n'utilise pas le Web Audio (sortie directe) : CORS inutile.
     this.audioElement.crossOrigin = isCapacitorNative ? null : "anonymous";
     this.audioElement.preload = "auto";
-    // IMPORTANT (iOS) : un <audio> détaché du DOM est mis en pause par WebKit
-    // quand la page passe en arrière-plan (écran verrouillé). On l'attache au
-    // document (masqué) pour garantir la lecture en arrière-plan.
+    // IMPORTANT (iOS) : un <audio> hors du DOM, ou en `display:none`, peut être
+    // mis en pause / dé-priorisé par WebKit en arrière-plan (écran verrouillé).
+    // On le garde donc rendu mais hors écran (1px, quasi transparent).
     try {
       if (typeof document !== "undefined" && document.body) {
-        this.audioElement.style.display = "none";
-        this.audioElement.setAttribute("aria-hidden", "true");
-        document.body.appendChild(this.audioElement);
+        const el = this.audioElement;
+        el.style.position = "fixed";
+        el.style.left = "-9999px";
+        el.style.top = "0";
+        el.style.width = "1px";
+        el.style.height = "1px";
+        el.style.opacity = "0.01";
+        el.style.pointerEvents = "none";
+        el.setAttribute("aria-hidden", "true");
+        document.body.appendChild(el);
       }
     } catch {
       // non bloquant

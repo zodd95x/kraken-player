@@ -681,9 +681,12 @@ const goCreatorOrRadioPage = () => {
     }
   }
   @media (max-width: 1023px) {
+    // Mobile : mini-lecteur façon Spotify — flex, 2 boutons (file d'attente + lecture)
+    display: flex;
+    align-items: center;
+    gap: 6px;
     height: 64px;
-    padding: 0 12px;
-    grid-template-columns: 1fr auto auto;
+    padding: 0 10px;
 
     &.show {
       bottom: calc(56px + env(safe-area-inset-bottom, 0px));
@@ -694,21 +697,21 @@ const goCreatorOrRadioPage = () => {
       display: none !important;
     }
 
-    // Mobile : mini-lecteur façon Spotify, 2 boutons seulement
-    //  [pochette + titre/artiste]      [file d'attente]   [lecture]
+    // [pochette + titre/artiste] : prend tout l'espace disponible
     .play-data {
-      grid-column: 1;
+      flex: 1;
+      min-width: 0;
       max-width: none;
       padding-left: 56px;
 
       .cover {
-        width: 44px;
-        height: 44px;
-        min-width: 44px;
+        width: 46px;
+        height: 46px;
+        min-width: 46px;
 
         :deep(img) {
-          width: 44px;
-          height: 44px;
+          width: 46px;
+          height: 46px;
         }
       }
 
@@ -724,21 +727,22 @@ const goCreatorOrRadioPage = () => {
       }
     }
 
-    // File d'attente (bouton 1)
+    // Bouton 1 : file d'attente
     .play-menu {
-      grid-column: 2;
+      order: 1;
+      flex-shrink: 0;
       margin: 0;
-      justify-content: flex-end;
 
       .time-container {
         display: none !important;
       }
     }
 
-    // Lecture (bouton 2) — on retire prev/next/shuffle/repeat
+    // Bouton 2 : lecture (on retire prev/next/shuffle/repeat)
     .play-control {
-      grid-column: 3;
-      margin: 0 0 0 4px;
+      order: 2;
+      flex-shrink: 0;
+      margin: 0;
 
       .play-icon {
         display: none !important;

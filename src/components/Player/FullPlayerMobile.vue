@@ -7,8 +7,8 @@
       </div>
     </div>
 
-    <!-- Une seule page verticale : pochette / infos / progression / contrôles / paroles -->
-    <div class="mobile-page" :class="{ 'no-lyric': !hasLyric }" @click.stop>
+    <!-- Une seule page verticale défilable : pochette / infos / progression / contrôles / paroles -->
+    <div class="mobile-page" @click.stop>
       <!-- 封面 -->
       <div class="cover-section">
         <PlayerCover :no-lyric="true" />
@@ -117,7 +117,7 @@
         </div>
       </div>
 
-      <!-- 歌词（在页面下方，独立滚动，直接可见） -->
+      <!-- 歌词（页面下方，独立滚动） -->
       <div v-if="hasLyric" class="lyric-section">
         <PlayerLyric />
       </div>
@@ -195,7 +195,7 @@ const handleDownloadClick = async () => {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    padding: 0 24px;
+    padding: 0 20px;
     z-index: 10;
     pointer-events: none;
     .btn {
@@ -219,50 +219,42 @@ const handleDownloadClick = async () => {
     }
   }
 
-  // Page unique : la pochette/infos tiennent en haut, les paroles remplissent le bas
+  // Page unique DÉFILABLE : jamais figée, pas de débordement
   .mobile-page {
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    padding: 0 24px calc(12px + env(safe-area-inset-bottom, 0px));
-    overflow: hidden;
-
-    // Sans paroles : on centre le bloc
-    &.no-lyric {
-      justify-content: center;
-    }
+    padding: 0 20px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
+  // Boîte de la pochette : taille FIXE, ne rétrécit pas (sinon débordement sur le titre)
   .cover-section {
-    flex: 0 1 auto;
-    min-height: 0;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-top: 56px;
-    margin-bottom: 18px;
+    margin-top: 60px;
+    margin-bottom: 20px;
+
     :deep(.player-cover) {
-      width: min(100%, 34vh);
-      &.record {
-        width: 34vh;
-        .cover-img {
-          width: 34vh;
-          height: 34vh;
-          min-width: 34vh;
-        }
-        .pointer {
-          width: 9vh;
-          top: -8.5vh;
-        }
-        @media (max-width: 512px) {
-          width: 32vh;
-          .cover-img {
-            width: 32vh;
-            height: 32vh;
-            min-width: 32vh;
-          }
-        }
+      width: 58vw;
+      max-width: 58vw;
+      height: 58vw;
+      transform: none;
+    }
+    :deep(.player-cover.record) {
+      width: 52vw;
+      max-width: 52vw;
+      height: 52vw;
+      margin-bottom: 0;
+      .cover-img {
+        width: 100%;
+        height: 100%;
       }
     }
   }
@@ -271,13 +263,13 @@ const handleDownloadClick = async () => {
     width: 100%;
     display: flex;
     flex-direction: column;
-    flex-shrink: 0;
+    flex: 0 0 auto;
 
     .song-info-bar {
       width: 100%;
       display: flex;
       justify-content: space-between;
-      margin-bottom: 18px;
+      margin-bottom: 20px;
       .info-section {
         flex: 1;
         min-width: 0;
@@ -292,8 +284,8 @@ const handleDownloadClick = async () => {
       }
       .info-actions {
         display: flex;
-        padding-top: 20px;
-        gap: 14px;
+        padding-top: 22px;
+        gap: 16px;
         flex-shrink: 0;
         .action-btn {
           display: flex;
@@ -325,7 +317,7 @@ const handleDownloadClick = async () => {
     .progress-section {
       display: flex;
       align-items: center;
-      margin: 0 4px 22px;
+      margin: 0 4px 26px;
       .time {
         font-size: 12px;
         opacity: 0.6;
@@ -342,7 +334,7 @@ const handleDownloadClick = async () => {
     .control-section {
       width: 100%;
       max-width: 400px;
-      margin: 0 auto;
+      margin: 0 auto 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -397,11 +389,12 @@ const handleDownloadClick = async () => {
     }
   }
 
-  // Paroles : remplissent l'espace restant, visibles directement, défilement interne
+  // Paroles : sous les contrôles, défilement interne
   .lyric-section {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin-top: 10px;
+    flex: 0 0 auto;
+    height: 42vh;
+    min-height: 220px;
+    margin-top: 12px;
   }
 }
 </style>

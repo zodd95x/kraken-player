@@ -109,6 +109,14 @@ audio {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+// Les tiroirs/menus (n-drawer) sont téléportés hors de #app-layout : sans cette
+// règle, leur contenu passe sous la barre d'état / l'encoche sur iPhone.
+.n-drawer-content {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 // text-hidden
 .text-hidden {
   display: -webkit-box;

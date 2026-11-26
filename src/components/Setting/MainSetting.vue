@@ -216,6 +216,21 @@ watch(isSmallScreen, (small) => {
 // 菜单数据
 const activeKey = ref<SettingType>(props.type);
 
+// 仅桌面端(Electron)可用的分类:移动端直接回退到"常规",避免出现
+// 与手机无关的内容(MCP 服务、本地路径、快捷键等)。
+const DESKTOP_ONLY_TABS: SettingType[] = ["local", "keyboard", "mcp"];
+const sanitizeTab = (key: SettingType): SettingType =>
+  isSmallScreen.value && DESKTOP_ONLY_TABS.includes(key) ? "general" : key;
+
+activeKey.value = sanitizeTab(props.type);
+
+watch(
+  () => props.type,
+  (value) => {
+    activeKey.value = sanitizeTab(value);
+  },
+);
+
 // 菜单选择处理
 const onMenuSelect = () => {
   if (isSmallScreen.value) {
