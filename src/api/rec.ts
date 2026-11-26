@@ -108,6 +108,27 @@ export const personalFm = () => {
   });
 };
 
+/**
+ * 相似歌曲(来自网易云自身的相似度算法,通常无需登录)
+ * @param id 歌曲 id
+ */
+export const similarSongs = (id: number) => {
+  return request({
+    url: "/simi/song",
+    params: { id },
+  });
+};
+
+/**
+ * 相似歌手(网易云自身)
+ */
+export const similarArtists = (id: number) => {
+  return request({
+    url: "/simi/artist",
+    params: { id },
+  });
+};
+
 // 私人 FM - 垃圾桶
 export const personalFmToTrash = (id: number) => {
   return request({

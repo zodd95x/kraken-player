@@ -8,9 +8,10 @@
         player: statusStore.showFullPlayer,
       },
     ]"
+    @click="openFullPlayer"
   >
     <!-- 进度条 -->
-    <PlayerSlider />
+    <PlayerSlider @click.stop />
     <!-- 信息 -->
     <div :class="['play-data', { 'hidden-cover': settingStore.hiddenCovers.player }]">
       <!-- 封面 -->
@@ -53,7 +54,7 @@
               :speed="0.2"
               class="name"
               style="cursor: pointer"
-              @click.stop="settingStore.hiddenCovers.player && (statusStore.showFullPlayer = true)"
+              @click.stop="openFullPlayer"
             />
             <!-- 倍速 -->
             <n-tag
@@ -136,7 +137,7 @@
       </Transition>
     </div>
     <!-- 控制 -->
-    <n-flex :size="8" align="center" justify="center" class="play-control">
+    <n-flex :size="8" align="center" justify="center" class="play-control" @click.stop>
       <!-- 随机按钮 -->
       <template v-if="musicStore.playSong.type !== 'radio' && !statusStore.personalFmMode">
         <div class="play-icon shuffle" @click.stop="player.toggleShuffle()">
@@ -208,6 +209,7 @@
         :size="[8, 0]"
         class="play-menu"
         justify="end"
+        @click.stop
       >
         <!-- 时间相关 -->
         <Transition name="fade" mode="out-in">
@@ -277,6 +279,11 @@ const songManager = useSongManager();
 const { timeDisplay, toggleTimeFormat } = useTimeFormat();
 
 const playerRef = ref<HTMLElement | null>(null);
+
+// 点击迷你播放器打开完整播放页
+const openFullPlayer = () => {
+  statusStore.showFullPlayer = true;
+};
 
 // 触摸滑动切换歌曲
 const { direction } = useSwipe(playerRef, {
@@ -687,15 +694,10 @@ const goCreatorOrRadioPage = () => {
       display: none !important;
     }
 
-    // Mobile : mini-lecteur épuré (pas de like ni menu, gérés sur la page complète)
-    .play-data .info .data {
-      .like,
-      .more {
-        display: none !important;
-      }
-    }
-
+    // Mobile : mini-lecteur façon Spotify, 2 boutons seulement
+    //  [pochette + titre/artiste]      [file d'attente]   [lecture]
     .play-data {
+      grid-column: 1;
       max-width: none;
       padding-left: 56px;
 
@@ -710,35 +712,42 @@ const goCreatorOrRadioPage = () => {
         }
       }
 
-      .info .data .name {
-        font-size: 14px;
+      .info .data {
+        .name {
+          font-size: 14px;
+        }
+        // pas de like ni menu dans la barre
+        .like,
+        .more {
+          display: none !important;
+        }
       }
     }
 
-    .play-control {
-      margin: 0 0 0 6px;
-
-      .play-icon {
-        width: 34px;
-        height: 34px;
-      }
-
-      .play-icon.shuffle,
-      .play-icon.repeat {
-        display: none;
-      }
-
-      .play-pause {
-        --n-width: 40px;
-        --n-height: 40px;
-      }
-    }
-
+    // File d'attente (bouton 1)
     .play-menu {
-      margin-left: 4px;
+      grid-column: 2;
+      margin: 0;
+      justify-content: flex-end;
 
       .time-container {
         display: none !important;
+      }
+    }
+
+    // Lecture (bouton 2) — on retire prev/next/shuffle/repeat
+    .play-control {
+      grid-column: 3;
+      margin: 0 0 0 4px;
+
+      .play-icon {
+        display: none !important;
+      }
+
+      .play-pause {
+        --n-width: 46px;
+        --n-height: 46px;
+        margin: 0;
       }
     }
   }
