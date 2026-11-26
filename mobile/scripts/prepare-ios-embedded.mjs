@@ -132,4 +132,37 @@ if (existsSync(copiedNodeJs)) {
   }
 }
 
+/**
+ * 6. Ajouter les imports manquants aux sources du plugin.
+ *
+ * En Cordova, un prefix header fournissait Foundation.h et les en-têtes C.
+ * En SPM il n'y en a pas : NodeJSRunner.hh n'importe rien et NodeJSRunner.mm
+ * utilise strlen/calloc sans <string.h>/<stdlib.h>.
+ */
+const addMissingImports = async (relativePath, imports) => {
+  const filePath = path.join(spmPluginDir, relativePath);
+  if (!existsSync(filePath)) return;
+  let source = await readFile(filePath, "utf8");
+  const missing = imports.filter((entry) => !source.includes(entry));
+  if (missing.length === 0) return;
+
+  const block = `${missing.join("\n")}\n`;
+  if (source.startsWith("/*")) {
+    const endOfComment = source.indexOf("*/");
+    source =
+      endOfComment === -1
+        ? `${block}${source}`
+        : `${source.slice(0, endOfComment + 2)}\n\n${block}${source.slice(endOfComment + 2)}`;
+  } else {
+    source = `${block}${source}`;
+  }
+
+  await writeFile(filePath, source, "utf8");
+  console.log(`[ios-prepare] imports ajoutés: ${relativePath}`);
+};
+
+await addMissingImports("NodeJSRunner.hh", ["#import <Foundation/Foundation.h>"]);
+await addMissingImports("NodeJSRunner.mm", ["#include <string.h>", "#include <stdlib.h>"]);
+await addMissingImports("CDVNodeJS.mm", ["#include <string.h>", "#include <stdlib.h>"]);
+
 console.log("[ios-prepare] terminé");
