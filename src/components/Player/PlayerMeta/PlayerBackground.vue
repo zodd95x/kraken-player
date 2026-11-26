@@ -72,7 +72,7 @@ const { pause: pauseRaf, resume: resumeRaf } = useRafFn(
 watch(
   () => [
     settingStore.playerBackgroundLowFreqVolume,
-    settingStore.playerBackgroundType,
+    backgroundType.value,
     statusStore.playStatus,
   ],
   ([enabled, bgType, playing]) => {
