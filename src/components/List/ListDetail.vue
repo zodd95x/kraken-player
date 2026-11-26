@@ -117,7 +117,7 @@
               <!-- 更新时间 -->
               <div
                 v-if="detailData.updateTime && settingStore.playlistPageElements.time"
-                class="item"
+                class="item date"
               >
                 <SvgIcon name="Update" :depth="3" />
                 <n-text>{{ formatTimestamp(detailData.updateTime) }}</n-text>
@@ -125,7 +125,7 @@
               <!-- 创建时间 -->
               <div
                 v-else-if="detailData.createTime && settingStore.playlistPageElements.time"
-                class="item"
+                class="item date"
               >
                 <SvgIcon name="Time" :depth="3" />
                 <n-text>{{ formatTimestamp(detailData.createTime) }}</n-text>
@@ -577,6 +577,21 @@ const handleTabChange = (value: "songs" | "comments") => {
       @media (max-width: 768px) {
         .hidden {
           display: none !important;
+        }
+        // La date fait déborder le bloc méta et chevauche les boutons -> masquée
+        .meta .date {
+          display: none !important;
+        }
+        // Boutons sur UNE seule ligne (sinon ils remontent et se superposent)
+        .menu .left {
+          flex-wrap: nowrap !important;
+          overflow-x: auto;
+          overflow-y: hidden;
+          max-width: 100%;
+          scrollbar-width: none;
+          &::-webkit-scrollbar {
+            display: none;
+          }
         }
       }
     }

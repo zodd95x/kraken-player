@@ -115,8 +115,9 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     .bg-img {
+      // Remplit TOUT l'écran (avant : height:auto => carré => bandes noires haut/bas)
       width: 100%;
-      height: auto;
+      height: 100%;
       transform: scale(1.5);
       filter: blur(80px) contrast(1.2);
     }
