@@ -1,10 +1,8 @@
 import { useDataStore } from "@/stores";
 import { searchResult, SearchTypes } from "@/api/search";
-import { personalized, similarArtists } from "@/api/rec";
+import { personalized, similarArtists, similarSongs } from "@/api/rec";
 import { artistHotSongs } from "@/api/artist";
 import { formatSongsList } from "@/utils/format";
-import { EMBEDDED_API_ORIGIN } from "@/utils/embeddedApi";
-import { isCapacitorNative } from "@/utils/env";
 import type { SongType } from "@/types/main";
 
 /**
@@ -100,8 +98,6 @@ class Recommender {
   private similarArtistCache = new Map<number, { at: number; value: Array<{ id: number; name: string }> }>();
   /** Cache des meilleurs titres d'un artiste */
   private artistSongsCache = new Map<number, { at: number; value: SongType[] }>();
-  /** Cache de mapping Last.fm -> morceau NetEase (par titre + artiste) */
-  private searchCache = new Map<string, { at: number; value: SongType | null }>();
   /** Raisons des dernieres recommandations (transparence) */
   public lastReasons: string[] = [];
 
@@ -325,74 +321,41 @@ class Recommender {
     }
   }
 
-  /** Base de l'API embarquée (absolue sur natif, relative en dev) */
-  private recommendBase(): string {
-    return isCapacitorNative ? EMBEDDED_API_ORIGIN : "";
+  /** Id NetEase d'un morceau (les morceaux locaux n'en ont pas) */
+  private neteaseId(song: SongType | undefined): number | undefined {
+    if (!song) return undefined;
+    if (song.path) return undefined;
+    return typeof song.id === "number" && song.id > 0 ? song.id : undefined;
   }
 
-  /** Similarite PAR MORCEAU via Last.fm (proxy API embarquee) + mapping NetEase */
-  private async fetchLastfmSimilar(artist: string, track: string): Promise<SongType[]> {
-    if (!artist || !track) return [];
+  /** Retrouve l'id NetEase d'un titre (pour les morceaux locaux) via la recherche */
+  private async resolveIdBySearch(seed: SongType): Promise<number | undefined> {
+    const names = artistNames(seed);
+    const query = [seed.name, names[0]].filter(Boolean).join(" ");
+    if (!query) return undefined;
     try {
-      const url =
-        `${this.recommendBase()}/api/recommend/similar` +
-        `?artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(track)}&limit=20`;
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        tracks?: Array<{ name: string; artist: string; match: number }>;
+      const res = (await searchResult(query, 5, 0, SearchTypes.Single)) as {
+        result?: { songs?: Array<{ id?: number }> };
       };
-      const tracks = (data?.tracks || []).filter((entry) => entry?.name && entry?.artist);
-      return await this.mapLastfmTracks(tracks);
+      const first = res?.result?.songs?.[0];
+      return typeof first?.id === "number" ? first.id : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Similarite PAR MORCEAU via NetEase /simi/song (gratuit, sans cle) */
+  private async fetchSimilarSongs(id: number): Promise<SongType[]> {
+    try {
+      const res = (await similarSongs(id)) as {
+        songs?: unknown[];
+        result?: { songs?: unknown[] };
+      };
+      const raw = (res?.songs || res?.result?.songs || []) as unknown[];
+      return formatSongsList(raw);
     } catch {
       return [];
     }
-  }
-
-  /** Trouve le morceau NetEase jouable correspondant a un titre Last.fm */
-  private async mapToNetease(name: string, artist: string): Promise<SongType | null> {
-    const key = `${name}|${artist}`.toLowerCase();
-    const cached = this.searchCache.get(key);
-    if (cached && Date.now() - cached.at < SIMILAR_TTL) return cached.value;
-    try {
-      const res = (await searchResult(`${name} ${artist}`, 3, 0, SearchTypes.Single)) as {
-        result?: { songs?: unknown[] };
-      };
-      const songs = formatSongsList(res?.result?.songs || []);
-      const target = name.toLowerCase().trim();
-      let best: SongType | null = null;
-      for (const song of songs) {
-        if (!song?.id) continue;
-        const songName = (song.name || "").toLowerCase().trim();
-        if (songName === target || songName.includes(target) || target.includes(songName)) {
-          best = song;
-          break;
-        }
-      }
-      best = best || songs[0] || null;
-      this.searchCache.set(key, { at: Date.now(), value: best });
-      return best;
-    } catch {
-      this.searchCache.set(key, { at: Date.now(), value: null });
-      return null;
-    }
-  }
-
-  /** Mappe une liste Last.fm vers NetEase (concurrence limitee) */
-  private async mapLastfmTracks(
-    tracks: Array<{ name: string; artist: string; match: number }>,
-  ): Promise<SongType[]> {
-    const queue = tracks.slice(0, 20);
-    const results: (SongType | null)[] = new Array(queue.length).fill(null);
-    let cursor = 0;
-    const workers = Array.from({ length: 4 }, async () => {
-      while (cursor < queue.length) {
-        const index = cursor++;
-        results[index] = await this.mapToNetease(queue[index].name, queue[index].artist);
-      }
-    });
-    await Promise.all(workers);
-    return results.filter((song): song is SongType => !!song);
   }
 
   /** Profil occidental ? (sinon on laisse le contenu chinois si tu en ecoutes) */
@@ -439,13 +402,14 @@ class Recommender {
     // 1) Pool local (profil)
     this.localPool().forEach((song) => add(song, 0, "local"));
 
-    // 2) Last.fm : similarite PAR MORCEAU (collaborative filtering, comme Spotify)
+    // 2) Similarite PAR MORCEAU via NetEase /simi/song (gratuit, sans cle, sans expiration)
     let trackBased = 0;
-    if (seed?.name) {
-      const seedArtist = artistNames(seed)[0];
-      if (seedArtist) {
-        const lf = await this.fetchLastfmSimilar(seedArtist, seed.name);
-        lf.forEach((song) => {
+    if (seed) {
+      let seedId = this.neteaseId(seed);
+      if (!seedId) seedId = await this.resolveIdBySearch(seed);
+      if (seedId) {
+        const similar = await this.fetchSimilarSongs(seedId);
+        similar.forEach((song) => {
           if (western && !isWesternSong(song)) return;
           add(song, SIMI_BONUS + 1, "similar");
           trackBased += 1;
