@@ -3,6 +3,8 @@ import { searchResult, SearchTypes } from "@/api/search";
 import { personalized, similarArtists } from "@/api/rec";
 import { artistHotSongs } from "@/api/artist";
 import { formatSongsList } from "@/utils/format";
+import { EMBEDDED_API_ORIGIN } from "@/utils/embeddedApi";
+import { isCapacitorNative } from "@/utils/env";
 import type { SongType } from "@/types/main";
 
 /**
@@ -98,6 +100,8 @@ class Recommender {
   private similarArtistCache = new Map<number, { at: number; value: Array<{ id: number; name: string }> }>();
   /** Cache des meilleurs titres d'un artiste */
   private artistSongsCache = new Map<number, { at: number; value: SongType[] }>();
+  /** Cache de mapping Last.fm -> morceau NetEase (par titre + artiste) */
+  private searchCache = new Map<string, { at: number; value: SongType | null }>();
   /** Raisons des dernieres recommandations (transparence) */
   public lastReasons: string[] = [];
 
@@ -321,6 +325,76 @@ class Recommender {
     }
   }
 
+  /** Base de l'API embarquée (absolue sur natif, relative en dev) */
+  private recommendBase(): string {
+    return isCapacitorNative ? EMBEDDED_API_ORIGIN : "";
+  }
+
+  /** Similarite PAR MORCEAU via Last.fm (proxy API embarquee) + mapping NetEase */
+  private async fetchLastfmSimilar(artist: string, track: string): Promise<SongType[]> {
+    if (!artist || !track) return [];
+    try {
+      const url =
+        `${this.recommendBase()}/api/recommend/similar` +
+        `?artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(track)}&limit=20`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        tracks?: Array<{ name: string; artist: string; match: number }>;
+      };
+      const tracks = (data?.tracks || []).filter((entry) => entry?.name && entry?.artist);
+      return await this.mapLastfmTracks(tracks);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Trouve le morceau NetEase jouable correspondant a un titre Last.fm */
+  private async mapToNetease(name: string, artist: string): Promise<SongType | null> {
+    const key = `${name}|${artist}`.toLowerCase();
+    const cached = this.searchCache.get(key);
+    if (cached && Date.now() - cached.at < SIMILAR_TTL) return cached.value;
+    try {
+      const res = (await searchResult(`${name} ${artist}`, 3, 0, SearchTypes.Single)) as {
+        result?: { songs?: unknown[] };
+      };
+      const songs = formatSongsList(res?.result?.songs || []);
+      const target = name.toLowerCase().trim();
+      let best: SongType | null = null;
+      for (const song of songs) {
+        if (!song?.id) continue;
+        const songName = (song.name || "").toLowerCase().trim();
+        if (songName === target || songName.includes(target) || target.includes(songName)) {
+          best = song;
+          break;
+        }
+      }
+      best = best || songs[0] || null;
+      this.searchCache.set(key, { at: Date.now(), value: best });
+      return best;
+    } catch {
+      this.searchCache.set(key, { at: Date.now(), value: null });
+      return null;
+    }
+  }
+
+  /** Mappe une liste Last.fm vers NetEase (concurrence limitee) */
+  private async mapLastfmTracks(
+    tracks: Array<{ name: string; artist: string; match: number }>,
+  ): Promise<SongType[]> {
+    const queue = tracks.slice(0, 20);
+    const results: (SongType | null)[] = new Array(queue.length).fill(null);
+    let cursor = 0;
+    const workers = Array.from({ length: 4 }, async () => {
+      while (cursor < queue.length) {
+        const index = cursor++;
+        results[index] = await this.mapToNetease(queue[index].name, queue[index].artist);
+      }
+    });
+    await Promise.all(workers);
+    return results.filter((song): song is SongType => !!song);
+  }
+
   /** Profil occidental ? (sinon on laisse le contenu chinois si tu en ecoutes) */
   private prefersWestern(seed: SongType | undefined): boolean {
     if (seed) return isWesternSong(seed);
@@ -365,26 +439,44 @@ class Recommender {
     // 1) Pool local (profil)
     this.localPool().forEach((song) => add(song, 0, "local"));
 
-    // 2) Graphe d'artistes : similaires -> meilleurs titres (cross-artiste)
-    const anchors = await this.anchorArtists(seed);
-    if (anchors.length) {
-      const similarLists = await Promise.all(anchors.map((id) => this.fetchSimilarArtists(id)));
-      const targets = new Map<number, string>();
-      similarLists.flat().forEach((artist) => {
-        if (!artist?.id || anchors.includes(artist.id)) return;
-        if (!targets.has(artist.id)) targets.set(artist.id, artist.name);
-      });
-      const pickedArtists = [...targets.keys()].slice(0, SIMILAR_ARTIST_LIMIT);
-      const songsPerArtist = await Promise.all(pickedArtists.map((id) => this.fetchArtistSongs(id)));
-      songsPerArtist.forEach((songs) => {
-        songs.slice(0, SONGS_PER_ARTIST).forEach((song) => {
+    // 2) Last.fm : similarite PAR MORCEAU (collaborative filtering, comme Spotify)
+    let trackBased = 0;
+    if (seed?.name) {
+      const seedArtist = artistNames(seed)[0];
+      if (seedArtist) {
+        const lf = await this.fetchLastfmSimilar(seedArtist, seed.name);
+        lf.forEach((song) => {
           if (western && !isWesternSong(song)) return;
-          add(song, SIMI_BONUS, "similar");
+          add(song, SIMI_BONUS + 1, "similar");
+          trackBased += 1;
         });
-      });
+      }
     }
 
-    // 3) Nouveautes recommandees (filler varie, filtre si profil occidental)
+    // 3) Complement : graphe d'artistes (diversite cross-artiste)
+    if (trackBased < 12) {
+      const anchors = await this.anchorArtists(seed);
+      if (anchors.length) {
+        const similarLists = await Promise.all(anchors.map((id) => this.fetchSimilarArtists(id)));
+        const targets = new Map<number, string>();
+        similarLists.flat().forEach((artist) => {
+          if (!artist?.id || anchors.includes(artist.id)) return;
+          if (!targets.has(artist.id)) targets.set(artist.id, artist.name);
+        });
+        const pickedArtists = [...targets.keys()].slice(0, SIMILAR_ARTIST_LIMIT);
+        const songsPerArtist = await Promise.all(
+          pickedArtists.map((id) => this.fetchArtistSongs(id)),
+        );
+        songsPerArtist.forEach((songs) => {
+          songs.slice(0, SONGS_PER_ARTIST).forEach((song) => {
+            if (western && !isWesternSong(song)) return;
+            add(song, SIMI_BONUS, "similar");
+          });
+        });
+      }
+    }
+
+    // 4) Nouveautes recommandees (filler varie, filtre si profil occidental)
     if (map.size < 12) {
       const news = await this.fetchNewSongs();
       news.forEach((song) => {

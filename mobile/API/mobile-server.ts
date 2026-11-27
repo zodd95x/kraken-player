@@ -433,6 +433,93 @@ const handleUnblockRoute = async (
   }
 };
 
+/**
+ * Recommandation PAR MORCEAU via Last.fm `track.getSimilar`.
+ *
+ * Last.fm agrege des centaines de millions d'ecoutes : sa similarite
+ * (collaborative filtering) est tres proche d'un « Spotify radio ».
+ * On l'appelle cote serveur pour eviter CORS/ATS dans la WebView.
+ *
+ * Cle : surchargeable via LASTFM_API_KEY. Par defaut on utilise une cle de
+ * demonstration publique ; l'utilisateur peut mettre la sienne (gratuite).
+ */
+const LASTFM_DEFAULT_KEY = "b25b959554ed76058ac220b7b2e0a026";
+
+const fetchJsonHttps = (target: string): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    const req = https.get(
+      target,
+      { headers: { "User-Agent": "KrakenPlayer/1.0 (+https://github.com/zodd95x)" } },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    );
+    req.on("error", reject);
+    req.setTimeout(15000, () => req.destroy(new Error("Last.fm timeout")));
+  });
+
+const handleRecommendRoute = async (
+  pathname: string,
+  query: Record<string, unknown>,
+  request: IncomingMessage,
+  response: ServerResponse,
+) => {
+  if (pathname !== "/api/recommend/similar") {
+    sendJson(request, response, 404, { error: "API not found" });
+    return;
+  }
+  const artist = String(query.artist ?? "").trim();
+  const track = String(query.track ?? "").trim();
+  const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+  if (!artist || !track) {
+    sendJson(request, response, 400, { error: "artist and track are required", tracks: [] });
+    return;
+  }
+  const key = process.env["LASTFM_API_KEY"] || LASTFM_DEFAULT_KEY;
+  const target =
+    "https://ws.audioscrobbler.com/2.0/?method=track.getsimilar" +
+    `&artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(track)}` +
+    `&api_key=${encodeURIComponent(key)}&format=json&limit=${limit}`;
+  try {
+    const data = (await fetchJsonHttps(target)) as {
+      similartracks?: { track?: unknown };
+    };
+    const raw = data?.similartracks?.track;
+    const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const tracks = list
+      .map((item) => {
+        const value = item as {
+          name?: string;
+          artist?: string | { name?: string };
+          match?: number | string;
+        };
+        const artistName =
+          typeof value?.artist === "string" ? value.artist : (value?.artist?.name ?? "");
+        return {
+          name: String(value?.name ?? ""),
+          artist: String(artistName),
+          match: Number(value?.match) || 0,
+        };
+      })
+      .filter((entry) => entry.name && entry.artist);
+    sendJson(request, response, 200, { tracks });
+  } catch (error) {
+    console.error("[embedded-api] Last.fm similar failed", error);
+    sendJson(request, response, 502, { tracks: [] });
+  }
+};
+
 export const startEmbeddedApiServer = async () => {
   const server = http.createServer(async (request, response) => {
     setCorsHeaders(request, response);
@@ -462,6 +549,7 @@ export const startEmbeddedApiServer = async () => {
           { name: "NeteaseCloudMusicApi", url: "/api/netease" },
           { name: "UnblockAPI", url: "/api/unblock" },
           { name: "DownloadProxy", url: "/api/download?url=..." },
+          { name: "RecommendSimilar", url: "/api/recommend/similar?artist=...&track=..." },
         ],
       });
       return;
@@ -474,6 +562,11 @@ export const startEmbeddedApiServer = async () => {
 
     if (pathname === "/api/unblock" || pathname.startsWith("/api/unblock/")) {
       await handleUnblockRoute(pathname, query, request, response);
+      return;
+    }
+
+    if (pathname === "/api/recommend" || pathname.startsWith("/api/recommend/")) {
+      await handleRecommendRoute(pathname, query, request, response);
       return;
     }
 
