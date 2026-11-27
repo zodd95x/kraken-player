@@ -93,6 +93,9 @@ onMounted(updateDailySongsData);
 
 <style lang="scss" scoped>
 .daily-songs {
+  width: 100%;
+  max-width: 100%;
+
   .title {
     display: flex;
     align-items: center;
@@ -118,6 +121,27 @@ onMounted(updateDailySongsData);
   }
   .song-list {
     height: auto;
+  }
+
+  // Mobile : le titre 55px débordait (page trop large -> coupée à droite)
+  @media (max-width: 768px) {
+    .title {
+      height: auto;
+      padding: 28px 10px 18px;
+      .name {
+        font-size: 28px;
+        text-align: center;
+        word-break: break-word;
+      }
+      .tip {
+        font-size: 13px;
+        text-align: center;
+        padding: 0 6px;
+      }
+      .menu {
+        margin-top: 18px;
+      }
+    }
   }
 }
 </style>

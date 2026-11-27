@@ -189,9 +189,10 @@ class SongManager {
     id: number,
     isPc: boolean = false,
     skipLocalCache: boolean = false,
+    forceLevel?: string,
   ): Promise<AudioSource> => {
     const settingStore = useSettingStore();
-    let level: string = isPc ? "exhigh" : settingStore.songLevel;
+    let level: string = forceLevel || (isPc ? "exhigh" : settingStore.songLevel);
 
     // Mobile : un morceau téléchargé doit se jouer même HORS LIGNE.
     // On vérifie le fichier local AVANT tout appel réseau (sinon offline = échec).
@@ -369,12 +370,22 @@ class SongManager {
     const songId = song.type === "radio" ? song.dj?.id : song.id;
     if (!songId) return { id: 0, url: undefined };
 
-    // 1. 官方链接
+    // 1. 官方链接（用户音质）
     try {
       const official = await this.getOnlineUrl(songId, !!song.pc, true);
       if (official.url && !official.isTrial) return official;
     } catch (error) {
       console.warn(`[download] 获取官方链接失败 ${songId}:`, error);
+    }
+
+    // 1b. 官方链接（标准音质）：免费曲目在低音质下更容易返回地址
+    try {
+      const officialStandard = await this.getOnlineUrl(songId, !!song.pc, true, "standard");
+      if (officialStandard.url && !officialStandard.isTrial) {
+        return { ...officialStandard, quality: QualityType.HQ };
+      }
+    } catch (error) {
+      console.warn(`[download] 获取标准音质链接失败 ${songId}:`, error);
     }
 
     // 2. 解灰链接
