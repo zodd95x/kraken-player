@@ -3,6 +3,8 @@ import { searchResult, SearchTypes } from "@/api/search";
 import { personalized, similarArtists, similarSongs } from "@/api/rec";
 import { artistHotSongs } from "@/api/artist";
 import { formatSongsList } from "@/utils/format";
+import { EMBEDDED_API_ORIGIN } from "@/utils/embeddedApi";
+import { isCapacitorNative } from "@/utils/env";
 import type { SongType } from "@/types/main";
 
 /**
@@ -98,6 +100,8 @@ class Recommender {
   private similarArtistCache = new Map<number, { at: number; value: Array<{ id: number; name: string }> }>();
   /** Cache des meilleurs titres d'un artiste */
   private artistSongsCache = new Map<number, { at: number; value: SongType[] }>();
+  /** Cache de mapping Deezer -> morceau NetEase (par titre + artiste) */
+  private searchCache = new Map<string, { at: number; value: SongType | null }>();
   /** Raisons des dernieres recommandations (transparence) */
   public lastReasons: string[] = [];
 
@@ -358,6 +362,72 @@ class Recommender {
     }
   }
 
+  /** Base de l'API embarquee (absolue sur natif, relative en dev) */
+  private recommendBase(): string {
+    return isCapacitorNative ? EMBEDDED_API_ORIGIN : "";
+  }
+
+  /** Artistes similaires Deezer -> meilleurs titres (gratuit, sans cle) */
+  private async fetchDeezerSimilar(artist: string): Promise<SongType[]> {
+    if (!artist) return [];
+    try {
+      const url =
+        `${this.recommendBase()}/api/recommend/deezer` +
+        `?artist=${encodeURIComponent(artist)}&related=8&perArtist=4`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = (await res.json()) as { tracks?: Array<{ name: string; artist: string }> };
+      const tracks = (data?.tracks || []).filter((entry) => entry?.name && entry?.artist);
+      return await this.mapTracks(tracks);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Trouve le morceau NetEase jouable correspondant a un titre Deezer */
+  private async mapToNetease(name: string, artist: string): Promise<SongType | null> {
+    const key = `${name}|${artist}`.toLowerCase();
+    const cached = this.searchCache.get(key);
+    if (cached && Date.now() - cached.at < SIMILAR_TTL) return cached.value;
+    try {
+      const res = (await searchResult(`${name} ${artist}`, 3, 0, SearchTypes.Single)) as {
+        result?: { songs?: unknown[] };
+      };
+      const songs = formatSongsList(res?.result?.songs || []);
+      const target = name.toLowerCase().trim();
+      let best: SongType | null = null;
+      for (const song of songs) {
+        if (!song?.id) continue;
+        const songName = (song.name || "").toLowerCase().trim();
+        if (songName === target || songName.includes(target) || target.includes(songName)) {
+          best = song;
+          break;
+        }
+      }
+      best = best || songs[0] || null;
+      this.searchCache.set(key, { at: Date.now(), value: best });
+      return best;
+    } catch {
+      this.searchCache.set(key, { at: Date.now(), value: null });
+      return null;
+    }
+  }
+
+  /** Mappe une liste Deezer vers NetEase (concurrence limitee) */
+  private async mapTracks(tracks: Array<{ name: string; artist: string }>): Promise<SongType[]> {
+    const queue = tracks.slice(0, 20);
+    const results: (SongType | null)[] = new Array(queue.length).fill(null);
+    let cursor = 0;
+    const workers = Array.from({ length: 4 }, async () => {
+      while (cursor < queue.length) {
+        const index = cursor++;
+        results[index] = await this.mapToNetease(queue[index].name, queue[index].artist);
+      }
+    });
+    await Promise.all(workers);
+    return results.filter((song): song is SongType => !!song);
+  }
+
   /** Profil occidental ? (sinon on laisse le contenu chinois si tu en ecoutes) */
   private prefersWestern(seed: SongType | undefined): boolean {
     if (seed) return isWesternSong(seed);
@@ -413,6 +483,18 @@ class Recommender {
           if (western && !isWesternSong(song)) return;
           add(song, SIMI_BONUS + 1, "similar");
           trackBased += 1;
+        });
+      }
+    }
+
+    // 2b) Deezer : artistes similaires -> meilleurs titres (gratuit, occidental)
+    if (seed) {
+      const seedArtist = artistNames(seed)[0];
+      if (seedArtist) {
+        const dz = await this.fetchDeezerSimilar(seedArtist);
+        dz.forEach((song) => {
+          if (western && !isWesternSong(song)) return;
+          add(song, SIMI_BONUS, "similar");
         });
       }
     }
