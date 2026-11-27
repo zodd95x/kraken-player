@@ -103,10 +103,6 @@
               <component v-else :is="Component" class="router-view" />
             </Transition>
           </RouterView>
-          <!-- 回顶 -->
-          <n-back-top :right="40" :bottom="120">
-            <SvgIcon :size="22" name="Up" />
-          </n-back-top>
         </n-layout>
       </n-layout>
     </n-layout>

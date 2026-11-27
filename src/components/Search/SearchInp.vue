@@ -35,9 +35,6 @@
 <script setup lang="ts">
 import { useStatusStore, useDataStore, useSettingStore } from "@/stores";
 import { searchDefault } from "@/api/search";
-import { usePlayerController } from "@/core/player/PlayerController";
-import { songDetail } from "@/api/song";
-import { formatSongsList } from "@/utils/format";
 import SearchInpMenu from "@/components/Menu/SearchInpMenu.vue";
 
 const router = useRouter();
@@ -45,7 +42,6 @@ const route = useRoute();
 const dataStore = useDataStore();
 const statusStore = useStatusStore();
 const settingStore = useSettingStore();
-const player = usePlayerController();
 
 // 右键菜单
 const searchInpMenuRef = ref<InstanceType<typeof SearchInpMenu> | null>(null);
@@ -172,9 +168,15 @@ const toSearch = async (key: any, type: string = "keyword") => {
       setSearchHistory(key);
       break;
     case "songs": {
-      const result = await songDetail(key?.id);
-      const song = formatSongsList(result.songs)[0];
-      player.addNextSong(song, true);
+      // Ouvrir la page de résultats au lieu de jouer immédiatement
+      const artistValue = key?.artist ?? (Array.isArray(key?.artists) ? key?.artists[0] : "");
+      const artistName =
+        typeof artistValue === "string" ? artistValue : (artistValue?.name ?? "");
+      const keyword = [key?.name, artistName].filter(Boolean).join(" ").trim();
+      if (keyword) {
+        router.push({ name: "search", query: { keyword } });
+        setSearchHistory(keyword);
+      }
       break;
     }
     case "playlists":
