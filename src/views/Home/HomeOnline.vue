@@ -1,5 +1,7 @@
 <template>
   <div class="home-online">
+    <!-- Recommandations personnalisées (cross-artiste) -->
+    <ForYouRail />
     <!-- 登录功能 -->
     <div v-if="isLogin()" class="main-rec">
       <div class="main-rec-grid">
@@ -73,6 +75,7 @@ import { isLogin } from "@/utils/auth";
 import { useI18n } from "vue-i18n";
 import { trSetting } from "@/utils/i18nSettings";
 import SvgIcon from "@/components/Global/SvgIcon.vue";
+import ForYouRail from "@/components/Home/ForYouRail.vue";
 
 interface RecItemTypeBase {
   name: string;

@@ -1,32 +1,44 @@
 import { useDataStore } from "@/stores";
 import { searchResult, SearchTypes } from "@/api/search";
-import { personalized, similarSongs } from "@/api/rec";
+import { personalized, similarArtists } from "@/api/rec";
+import { artistHotSongs } from "@/api/artist";
 import { formatSongsList } from "@/utils/format";
 import type { SongType } from "@/types/main";
 
 /**
- * Moteur de recommandation.
+ * Moteur de recommandation (sans compte NetEase).
  *
- * On s'appuie sur l'API non officielle de NetEase, qui expose l'algo maison :
- *  - `/simi/song`  : morceaux similaires (cross-artiste) — source principale
- *  - `/personalized/newsong` : nouveautés recommandées (anonyme)
- *  - `/cloudsearch` : pour retrouver l'id NetEase d'un titre local
- * et, en complément, sur un profil d'écoute local (historique + likes).
+ * Ancienne approche `/simi/song` : renvoyait massivement du contenu chinois
+ * meme pour un morceau occidental -> mauvaise experience.
  *
- * Le résultat prolonge la file en fin de lecture, au lieu de la boucler.
+ * Nouvelle approche, beaucoup plus fiable et cross-artiste :
+ *  1. on part des artistes du morceau courant (+ de tes artistes les plus ecoutes) ;
+ *  2. `/simi/artist` donne les artistes similaires (ex. Bruno Mars -> The Weeknd,
+ *     Ed Sheeran, Maroon 5...) ;
+ *  3. `/artists?id=` donne leurs meilleurs titres (ids NetEase directement jouables) ;
+ *  4. un filtre anti-CJK retire le contenu chinois quand ton profil est occidental ;
+ *  5. le scoring local (profil, diversite, exploration, skips) choisit la suite.
+ *
+ * Le resultat prolonge la file en fin de lecture et alimente la page « Pour toi ».
  */
 
 const STATE_KEY = "kraken-recommender-v1";
 const RECENT_WINDOW = 6;
-// Bonus par source (pour faire remonter les similarités NetEase, même artiste inconnu)
+// Bonus par source (pour faire remonter les similarites)
 const SIMI_BONUS = 3;
 const NEW_BONUS = 0.45;
-// Diversité : pénalité de répétition d'artiste/album dans la sélection
+// Diversite : penalite de repetition d'artiste/album dans la selection
 const ARTIST_REPEAT_PENALTY = 1.6;
 const ALBUM_REPEAT_PENALTY = 0.8;
-// Exploration : proportion de fois où l'on prend un bon candidat alternatif
+// Exploration : proportion de fois ou l'on prend un bon candidat alternatif
 const EXPLORE_RATE = 0.25;
 const EXPLORE_TOP = 6;
+// Graphe d'artistes
+const SIMILAR_ARTIST_LIMIT = 8;
+const SONGS_PER_ARTIST = 6;
+const SIMILAR_TTL = 1000 * 60 * 60 * 6; // cache 6 h
+// Detection du chinois (CJK) pour filtrer le contenu non desire
+const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 
 type Origin = "local" | "similar" | "new";
 
@@ -71,10 +83,22 @@ const albumName = (song: SongType | undefined): string => {
 const identity = (song: SongType | undefined): string =>
   String(song?.id ?? song?.path ?? song?.name ?? "");
 
+const hasCJK = (value: string | undefined): boolean => !!value && CJK_RE.test(value);
+
+/** Un morceau « occidental » = ni le titre ni les artistes ne sont en chinois */
+const isWesternSong = (song: SongType | undefined): boolean => {
+  if (!song) return false;
+  return !hasCJK(song.name) && !artistNames(song).some(hasCJK);
+};
+
 class Recommender {
   private dislikes = new Set<number>();
   private skips: Record<string, number> = {};
-  /** Raisons des dernières recommandations (transparence) */
+  /** Cache des artistes similaires (evite de spammer l'API) */
+  private similarArtistCache = new Map<number, { at: number; value: Array<{ id: number; name: string }> }>();
+  /** Cache des meilleurs titres d'un artiste */
+  private artistSongsCache = new Map<number, { at: number; value: SongType[] }>();
+  /** Raisons des dernieres recommandations (transparence) */
   public lastReasons: string[] = [];
 
   constructor() {
@@ -176,14 +200,17 @@ class Recommender {
     seed: SongType | undefined,
     origin: Origin,
   ): string {
-    if (origin === "similar" && seed) return `Proche de « ${seed.name} »`;
-    if (origin === "new") return "Nouveauté pour toi";
+    if (origin === "similar") {
+      const seedArtist = artistNames(seed)[0];
+      return seedArtist ? `Dans le style de ${seedArtist}` : "Artiste similaire";
+    }
+    if (origin === "new") return "Nouveaute pour toi";
     const names = artistNames(song);
-    if (profile.likes.has(song.id)) return "Déjà dans tes favoris";
+    if (profile.likes.has(song.id)) return "Deja dans tes favoris";
     const topArtist = [...names]
       .filter((name) => (profile.artists[name] || 0) > 0)
       .sort((a, b) => (profile.artists[b] || 0) - (profile.artists[a] || 0))[0];
-    if (topArtist) return `Tu écoutes ${topArtist}`;
+    if (topArtist) return `Tu ecoutes ${topArtist}`;
     return "Dans ton style";
   }
 
@@ -202,44 +229,108 @@ class Recommender {
     return [...pool.values()];
   }
 
-  /** Id NetEase d'un morceau (les morceaux locaux n'en ont pas) */
-  private neteaseId(song: SongType | undefined): number | undefined {
-    if (!song) return undefined;
-    if (song.path) return undefined;
-    return typeof song.id === "number" && song.id > 0 ? song.id : undefined;
+  /** Ids NetEase des artistes d'un morceau */
+  private artistIds(song: SongType | undefined): number[] {
+    if (!song) return [];
+    const value = song.artists;
+    if (Array.isArray(value)) {
+      return value
+        .map((artist) => artist?.id)
+        .filter((id): id is number => typeof id === "number" && id > 0);
+    }
+    return [];
   }
 
-  /** Morceaux similaires via l'algo NetEase */
-  private async fetchSimilar(id: number): Promise<SongType[]> {
+  /** Pour un morceau local (sans id d'artiste), retrouve l'artiste via la recherche */
+  private async resolveSeedArtistIds(seed: SongType): Promise<number[]> {
+    const existing = this.artistIds(seed);
+    if (existing.length) return existing;
+    const names = artistNames(seed);
+    const query = [seed.name, names[0]].filter(Boolean).join(" ");
+    if (!query) return [];
     try {
-      const res = (await similarSongs(id)) as {
-        songs?: unknown[];
-        result?: { songs?: unknown[] };
+      const res = (await searchResult(query, 5, 0, SearchTypes.Single)) as {
+        result?: { songs?: Array<{ ar?: Array<{ id?: number }>; artists?: Array<{ id?: number }> }> };
       };
-      const raw = (res?.songs || res?.result?.songs || []) as unknown[];
-      return formatSongsList(raw);
+      const songs = res?.result?.songs || [];
+      const ids: number[] = [];
+      for (const song of songs) {
+        const artists = song?.ar || song?.artists || [];
+        for (const artist of artists) {
+          if (typeof artist?.id === "number" && artist.id > 0 && !ids.includes(artist.id)) {
+            ids.push(artist.id);
+          }
+        }
+        if (ids.length) break;
+      }
+      return ids;
     } catch {
       return [];
     }
   }
 
-  /** Retrouve l'id NetEase d'un titre (pour les morceaux locaux) via la recherche */
-  private async resolveIdBySearch(seed: SongType): Promise<number | undefined> {
-    const names = artistNames(seed);
-    const query = [seed.name, names[0]].filter(Boolean).join(" ");
-    if (!query) return undefined;
+  /** Artistes « ancres » : morceau courant + ton artiste le plus ecoute */
+  private async anchorArtists(seed: SongType | undefined): Promise<number[]> {
+    const dataStore = useDataStore();
+    const ids: number[] = [];
+    const push = (list: number[]) => {
+      for (const id of list) if (id && !ids.includes(id)) ids.push(id);
+    };
+    if (seed) push(await this.resolveSeedArtistIds(seed));
+    if (ids.length < 2) {
+      const profile = this.buildProfile();
+      const topName = Object.entries(profile.artists).sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (topName) {
+        const pool = [...(dataStore.historyList || []), ...(dataStore.likeSongsList?.data || [])];
+        const match = pool.find((song) => artistNames(song).includes(topName));
+        if (match) push(await this.resolveSeedArtistIds(match));
+      }
+    }
+    return ids.slice(0, 2);
+  }
+
+  /** Artistes similaires (graphe NetEase, cache 6 h) */
+  private async fetchSimilarArtists(id: number): Promise<Array<{ id: number; name: string }>> {
+    const cached = this.similarArtistCache.get(id);
+    if (cached && Date.now() - cached.at < SIMILAR_TTL) return cached.value;
     try {
-      const res = (await searchResult(query, 5, 0, SearchTypes.Single)) as {
-        result?: { songs?: Array<{ id?: number }> };
+      const res = (await similarArtists(id)) as {
+        artists?: Array<{ id?: number; name?: string }>;
       };
-      const first = res?.result?.songs?.[0];
-      return typeof first?.id === "number" ? first.id : undefined;
+      const list = (res?.artists || [])
+        .filter((artist) => typeof artist?.id === "number" && !!artist?.name)
+        .map((artist) => ({ id: artist.id as number, name: artist.name as string }));
+      this.similarArtistCache.set(id, { at: Date.now(), value: list });
+      return list;
     } catch {
-      return undefined;
+      return [];
     }
   }
 
-  /** Nouveautés recommandées (anonyme) */
+  /** Meilleurs titres d'un artiste (cache 6 h) */
+  private async fetchArtistSongs(id: number): Promise<SongType[]> {
+    const cached = this.artistSongsCache.get(id);
+    if (cached && Date.now() - cached.at < SIMILAR_TTL) return cached.value;
+    try {
+      const res = (await artistHotSongs(id)) as { hotSongs?: unknown[] };
+      const songs = formatSongsList(res?.hotSongs || []);
+      this.artistSongsCache.set(id, { at: Date.now(), value: songs });
+      return songs;
+    } catch {
+      return [];
+    }
+  }
+
+  /** Profil occidental ? (sinon on laisse le contenu chinois si tu en ecoutes) */
+  private prefersWestern(seed: SongType | undefined): boolean {
+    if (seed) return isWesternSong(seed);
+    const dataStore = useDataStore();
+    const recent = (dataStore.historyList || []).slice(0, 5);
+    if (recent.length) return recent.filter(isWesternSong).length >= recent.length / 2;
+    return true;
+  }
+
+  /** Nouveautes recommandees (anonyme) */
   private async fetchNewSongs(): Promise<SongType[]> {
     try {
       const res = (await personalized("newsong", 40)) as { result?: unknown[] };
@@ -269,21 +360,37 @@ class Recommender {
       }
     };
 
+    const western = this.prefersWestern(seed);
+
     // 1) Pool local (profil)
     this.localPool().forEach((song) => add(song, 0, "local"));
 
-    // 2) Similarités NetEase (cross-artiste)
-    let seedId = this.neteaseId(seed);
-    if (!seedId && seed) seedId = await this.resolveIdBySearch(seed);
-    if (seedId) {
-      const similar = await this.fetchSimilar(seedId);
-      similar.forEach((song) => add(song, SIMI_BONUS, "similar"));
+    // 2) Graphe d'artistes : similaires -> meilleurs titres (cross-artiste)
+    const anchors = await this.anchorArtists(seed);
+    if (anchors.length) {
+      const similarLists = await Promise.all(anchors.map((id) => this.fetchSimilarArtists(id)));
+      const targets = new Map<number, string>();
+      similarLists.flat().forEach((artist) => {
+        if (!artist?.id || anchors.includes(artist.id)) return;
+        if (!targets.has(artist.id)) targets.set(artist.id, artist.name);
+      });
+      const pickedArtists = [...targets.keys()].slice(0, SIMILAR_ARTIST_LIMIT);
+      const songsPerArtist = await Promise.all(pickedArtists.map((id) => this.fetchArtistSongs(id)));
+      songsPerArtist.forEach((songs) => {
+        songs.slice(0, SONGS_PER_ARTIST).forEach((song) => {
+          if (western && !isWesternSong(song)) return;
+          add(song, SIMI_BONUS, "similar");
+        });
+      });
     }
 
-    // 3) Nouveautés recommandées (filler varié)
+    // 3) Nouveautes recommandees (filler varie, filtre si profil occidental)
     if (map.size < 12) {
       const news = await this.fetchNewSongs();
-      news.forEach((song) => add(song, NEW_BONUS, "new"));
+      news.forEach((song) => {
+        if (western && !isWesternSong(song)) return;
+        add(song, NEW_BONUS, "new");
+      });
     }
 
     return [...map.values()];
@@ -353,15 +460,15 @@ class Recommender {
     return picked;
   }
 
-  /** Version simplifiée : renvoie uniquement les morceaux */
+  /** Version simplifiee : renvoie uniquement les morceaux */
   public async recommend(seed: SongType | undefined, count = 8): Promise<SongType[]> {
     const detailed = await this.recommendDetailed(seed, count);
     return detailed.map((entry) => entry.song);
   }
 
   /**
-   * Ajoute des recommandations à la fin de la file d'attente.
-   * @returns le nombre de titres ajoutés
+   * Ajoute des recommandations a la fin de la file d'attente.
+   * @returns le nombre de titres ajoutes
    */
   public async appendRecommendations(count = 8): Promise<number> {
     const dataStore = useDataStore();
@@ -372,7 +479,7 @@ class Recommender {
     dataStore.playList.push(...picks.map((pick) => pick.song));
     this.lastReasons = picks.map((pick) => `${pick.song.name} — ${pick.reason}`);
     try {
-      window.logger?.info?.(`[recommender] suite ajoutée:\n${this.lastReasons.join("\n")}`);
+      window.logger?.info?.(`[recommender] suite ajoutee:\n${this.lastReasons.join("\n")}`);
     } catch {
       // journalisation optionnelle
     }

@@ -12,6 +12,12 @@ const appRoutes: Array<RouteRecordRaw> = [
     name: "home",
     component: () => import("@/views/Home/index.vue"),
   },
+  // Recommandations personnalisées (cross-artiste, sans compte)
+  {
+    path: "/for-you",
+    name: "for-you",
+    component: () => import("@/views/ForYou.vue"),
+  },
   // 搜索
   {
     path: "/search",
