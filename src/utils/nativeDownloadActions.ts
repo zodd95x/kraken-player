@@ -43,15 +43,20 @@ export const downloadSongOnDevice = async (
   try {
     const resolved = await songManager.getDownloadUrl(song);
     if (!resolved.url) {
-      window.$message.error(`Aucune source disponible pour ${song.name}`);
+      console.warn("[native-downloads] aucune URL pour", song.name, song.id);
+      window.$message.error(
+        `Aucune source audio pour « ${song.name} ». Active un serveur de déblocage dans les réglages.`,
+      );
       return null;
     }
+    console.info("[native-downloads] URL résolue", resolved.url);
     const entry = await downloadSongToDevice(song, resolved.url, resolved.quality);
     window.$message.success(`${song.name} téléchargé`);
     return entry;
   } catch (error) {
     console.error("[native-downloads] échec du téléchargement", error);
-    window.$message.error(`Échec du téléchargement de ${song.name}`);
+    const message = error instanceof Error ? error.message : String(error);
+    window.$message.error(`Échec du téléchargement : ${message}`);
     return null;
   } finally {
     loading.destroy();

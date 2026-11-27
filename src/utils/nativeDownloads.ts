@@ -215,6 +215,8 @@ export const downloadSongToDevice = async (
       path: relativePath,
       directory: Directory.Documents,
       progress: !!onProgress,
+      // crée les dossiers parents si besoin
+      recursive: true,
     });
   } finally {
     await progressListener?.remove().catch(() => {});
@@ -227,8 +229,17 @@ export const downloadSongToDevice = async (
       directory: Directory.Documents,
     });
     size = stat.size;
-  } catch {
-    // Taille inconnue, pas bloquant.
+  } catch (error) {
+    console.warn("[native-downloads] fichier introuvable après téléchargement", error);
+  }
+
+  // Un fichier minuscule = page d'erreur renvoyée par le proxy, pas de l'audio.
+  if (!size || size < 20 * 1024) {
+    await Filesystem.deleteFile({
+      path: relativePath,
+      directory: Directory.Documents,
+    }).catch(() => {});
+    throw new Error("Le serveur n'a pas renvoyé un fichier audio valide");
   }
 
   const entry: NativeDownloadEntry = {

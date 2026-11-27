@@ -189,6 +189,9 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .mobile-downloads {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   padding: 8px 0 24px;
 
   .head {
@@ -197,6 +200,11 @@ onMounted(async () => {
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 16px;
+    min-width: 0;
+
+    .head-text {
+      min-width: 0;
+    }
 
     .title {
       margin: 0;
@@ -208,6 +216,7 @@ onMounted(async () => {
       display: block;
       margin-top: 4px;
       font-size: 12px;
+      word-break: break-word;
     }
   }
 
@@ -225,6 +234,9 @@ onMounted(async () => {
     display: flex;
     align-items: center;
     gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 8px;
     border-radius: 12px;
     cursor: pointer;

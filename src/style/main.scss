@@ -453,4 +453,27 @@ html.is-native {
     // Fond opaque de secours (le flou GPU etant desactive) : evite de voir la page derriere
     background-color: var(--background-hex, #101014) !important;
   }
+
+  // 4) AUCUN defilement horizontal : le contenu ne doit jamais etre « swippable »
+  //    (c'etait le cas sur certaines pages, ex. Telechargements, sur iPhone).
+  &,
+  body,
+  #app,
+  #app-layout,
+  #main,
+  #main-layout {
+    overflow-x: hidden !important;
+    overscroll-behavior-x: none;
+  }
+  #main-content {
+    overflow-x: hidden !important;
+    .n-layout-scroll-container {
+      overflow-x: hidden !important;
+      overscroll-behavior-x: none;
+    }
+    .router-view {
+      width: 100%;
+      max-width: 100%;
+    }
+  }
 }

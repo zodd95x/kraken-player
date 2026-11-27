@@ -454,7 +454,9 @@ const handleDownloadClick = async () => {
         }
         .wave {
           flex: 1;
-          margin: 0 8px;
+          min-width: 0;
+          overflow: hidden;
+          margin: 0 16px;
         }
       }
 

@@ -48,6 +48,21 @@ interface CapacitorGlobal {
 const getCapacitor = (): CapacitorGlobal | undefined =>
   (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
 
+/**
+ * Le lecteur natif AVPlayer ne sait PAS lire les URL `capacitor://...`.
+ * Les fichiers téléchargés sont exposés à la WebView via
+ * `capacitor://localhost/_capacitor_file_/...` ; AVPlayer a besoin de
+ * `file:///...`. On convertit donc ici.
+ */
+const normalizeNativeUrl = (url: string): string => {
+  const marker = "/_capacitor_file_";
+  if (url.startsWith("capacitor://") && url.includes(marker)) {
+    const path = url.slice(url.indexOf(marker) + marker.length);
+    return `file://${path}`;
+  }
+  return url;
+};
+
 /** Récupère le plugin audio natif s'il est disponible. */
 export const getNativePlayer = (): NativePlayerBridge | null => {
   const capacitor = getCapacitor();
@@ -108,13 +123,14 @@ export class NativeAudioPlayer extends BaseAudioPlayer {
   }
 
   public async load(url: string): Promise<void> {
-    this._src = url;
+    const target = normalizeNativeUrl(url);
+    this._src = target;
     this._currentTime = 0;
     this._duration = 0;
     this._errorCode = 0;
     this.isSeeking = false;
     this.dispatch(AUDIO_EVENTS.LOAD_START);
-    await this.bridge?.load({ url });
+    await this.bridge?.load({ url: target });
   }
 
   protected async doPlay(): Promise<void> {

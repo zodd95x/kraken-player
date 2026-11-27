@@ -193,6 +193,15 @@ class SongManager {
     const settingStore = useSettingStore();
     let level: string = isPc ? "exhigh" : settingStore.songLevel;
 
+    // Mobile : un morceau téléchargé doit se jouer même HORS LIGNE.
+    // On vérifie le fichier local AVANT tout appel réseau (sinon offline = échec).
+    if (!skipLocalCache && isCapacitorNative) {
+      const downloadedUrl = await getDownloadedSongUrl(id);
+      if (downloadedUrl) {
+        return { id, url: downloadedUrl, quality: QualityType.HQ };
+      }
+    }
+
     // Anti-AI：如果开启，且请求的 level 是 AI 音质，降级为 hires
     if (settingStore.disableAiAudio && AI_AUDIO_LEVELS.includes(level)) {
       level = "hires";
