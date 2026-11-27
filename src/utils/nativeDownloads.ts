@@ -15,6 +15,9 @@ import type { SongType } from "@/types/main";
 const DOWNLOAD_DIR = "KrakenPlayer";
 const MANIFEST_KEY = "kraken-native-downloads-v1";
 
+/** Événement émis quand la liste des téléchargements change */
+export const DOWNLOADS_CHANGED_EVENT = "kraken-downloads-changed";
+
 export type NativeDownloadEntry = {
   id: number;
   name: string;
@@ -58,6 +61,11 @@ const saveManifest = () => {
   } catch (error) {
     console.warn("[native-downloads] impossible d'enregistrer le manifeste", error);
   }
+  try {
+    window.dispatchEvent(new CustomEvent(DOWNLOADS_CHANGED_EVENT));
+  } catch {
+    // ignore
+  }
 };
 
 const loadManifest = () => {
@@ -74,6 +82,29 @@ const loadManifest = () => {
     }
   } catch (error) {
     console.warn("[native-downloads] manifeste illisible", error);
+  }
+};
+
+/**
+ * Relit le manifeste persiste et le fusionne avec la memoire.
+ * Utile quand la page Telechargements est mise en cache (keep-alive) :
+ * un morceau telecharge depuis une autre page doit y apparaitre.
+ */
+export const reloadNativeDownloadManifest = () => {
+  if (!canUseNativeDownloads()) return;
+  try {
+    const raw = localStorage.getItem(MANIFEST_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, NativeDownloadEntry>;
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (!entry?.path || !entry?.name) continue;
+      if (!manifest[id]) {
+        manifest[id] = entry;
+        downloadedIds.add(Number(id));
+      }
+    }
+  } catch (error) {
+    console.warn("[native-downloads] relecture du manifeste impossible", error);
   }
 };
 

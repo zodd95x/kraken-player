@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { usePlayerController } from "@/core/player/PlayerController";
@@ -82,8 +82,10 @@ import { useMusicStore, useStatusStore } from "@/stores";
 import { QualityType, type SongType } from "@/types/main";
 import {
   canUseNativeDownloads,
+  DOWNLOADS_CHANGED_EVENT,
   getNativeDownloadedSongs,
   initNativeDownloads,
+  reloadNativeDownloadManifest,
   removeSongDownload,
   type NativeDownloadEntry,
 } from "@/utils/nativeDownloads";
@@ -105,6 +107,9 @@ const summary = computed(() => {
 });
 
 const load = () => {
+  // KeepAlive : la page reste en cache, on relit donc le manifeste persiste
+  // pour refleter un morceau telecharge depuis une autre page.
+  reloadNativeDownloadManifest();
   entries.value = getNativeDownloadedSongs();
 };
 
@@ -184,6 +189,16 @@ const goDiscover = () => {
 onMounted(async () => {
   await initNativeDownloads();
   load();
+  window.addEventListener(DOWNLOADS_CHANGED_EVENT, load);
+});
+
+// KeepAlive : recharger a chaque retour sur la page
+onActivated(() => {
+  void initNativeDownloads().then(load);
+});
+
+onUnmounted(() => {
+  window.removeEventListener(DOWNLOADS_CHANGED_EVENT, load);
 });
 </script>
 
