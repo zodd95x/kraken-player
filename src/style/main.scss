@@ -467,7 +467,10 @@ html.is-native {
   }
   #main-content {
     overflow-x: hidden !important;
-    .n-layout-scroll-container {
+    .n-layout-scroll-container,
+    .n-scrollbar,
+    .n-scrollbar-container,
+    .n-scrollbar-content {
       overflow-x: hidden !important;
       overscroll-behavior-x: none;
     }
