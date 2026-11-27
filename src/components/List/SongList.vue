@@ -250,6 +250,8 @@ const props = withDefaults(
     isDailyRecommend?: boolean;
     /** 双击播放操作 */
     doubleClickAction?: "all" | "add";
+    /** Mode radio : le morceau + des similaires (cross-artiste) */
+    radio?: boolean;
     /** 列表版本 */
     listVersion?: string | number;
     /** 禁用高度过渡动画 */
@@ -313,7 +315,9 @@ const handleSongClick = (song: SongType) => {
 
 // 处理歌曲播放
 const handleSongPlay = (song: SongType) => {
-  if (props.doubleClickAction === "add") {
+  if (props.radio) {
+    player.startRadio(song);
+  } else if (props.doubleClickAction === "add") {
     player.addNextSong(song, true);
   } else {
     player.updatePlayList(listData.value, song, props.playListId);

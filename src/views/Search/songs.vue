@@ -7,6 +7,7 @@
         :loading="loading"
         loadMore
         disabledSort
+        radio
         @reachBottom="reachBottom"
       />
       <n-empty

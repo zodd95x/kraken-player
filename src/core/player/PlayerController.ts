@@ -1279,6 +1279,25 @@ class PlayerController {
   }
 
   /**
+   * Démarre une « radio » : le morceau choisi puis des similaires (cross-artiste).
+   * Utilisé par la recherche : jouer un titre enchaîne automatiquement des proches.
+   */
+  public async startRadio(song: SongType, count: number = 12) {
+    const dataStore = useDataStore();
+    if (!song?.id) return;
+    // File = uniquement le morceau choisi (pas toute la liste de recherche)
+    await this.updatePlayList([song], song, undefined, { showTip: false, play: true });
+    try {
+      const picks = await recommender.recommendDetailed(song, count);
+      if (picks.length) {
+        dataStore.playList.push(...picks.map((pick) => pick.song));
+      }
+    } catch (error) {
+      console.warn("[radio] impossible d'ajouter les similaires", error);
+    }
+  }
+
+  /**
    * 清空播放列表
    */
   public async cleanPlayList() {
