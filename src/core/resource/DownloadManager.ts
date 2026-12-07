@@ -28,6 +28,8 @@ interface DownloadConfig {
   threadCount: number;
   referer?: string;
   enableDownloadHttp2: boolean;
+  /** La source est un fichier local (cache) et non une URL distante */
+  isLocalSource?: boolean;
 }
 
 interface DownloadStrategy {
@@ -35,6 +37,8 @@ interface DownloadStrategy {
   readonly name: string;
   readonly song: SongType;
   readonly downloadUrl: string;
+  /** Indique que downloadUrl est un chemin local à copier, pas une URL */
+  readonly isLocalSource: boolean;
 
   // 准备阶段：获取链接，获取歌词，处理元数据
   prepare(): Promise<void>;
@@ -54,6 +58,7 @@ class SongDownloadStrategy implements DownloadStrategy {
 
   // prepare 阶段准备的状态
   private _downloadUrl = "";
+  private _isLocal = false;
   private fileType = "mp3";
   private basicLyric = "";
   private albumArtists: string[] = [];
@@ -71,6 +76,9 @@ class SongDownloadStrategy implements DownloadStrategy {
   }
   get downloadUrl() {
     return this._downloadUrl;
+  }
+  get isLocalSource() {
+    return this._isLocal;
   }
 
   async prepare(): Promise<void> {
@@ -157,6 +165,7 @@ class SongDownloadStrategy implements DownloadStrategy {
       skipIfExist: true,
       threadCount: downloadThreadCount,
       enableDownloadHttp2: enableDownloadHttp2,
+      isLocalSource: this._isLocal,
     };
   }
   /**
@@ -169,6 +178,7 @@ class SongDownloadStrategy implements DownloadStrategy {
 
   private async resolveUrl(): Promise<{ url: string; type: string }> {
     const levelName = songLevelData[this.quality]?.level || "exhigh";
+    this._isLocal = false;
 
     // 1. 尝试官方高品质下载链接
     try {
@@ -251,6 +261,9 @@ class SongDownloadStrategy implements DownloadStrategy {
           this.song.id,
         );
         if (cachedPath) {
+          // La source est un fichier de cache local, pas une URL : le
+          // processus principal la copiera au lieu de la télécharger.
+          this._isLocal = true;
           return {
             url: cachedPath,
             type: "mp3",
@@ -510,6 +523,9 @@ class DownloadManager {
 
       if (isElectron) {
         if (!strategy.downloadUrl) throw new Error("Download URL missing");
+        if (strategy.isLocalSource) {
+          console.info(`[download] Copie depuis le cache local pour ${strategy.name}`);
+        }
 
         const downloadResult = await window.electron.ipcRenderer.invoke(
           "download-file",
@@ -533,6 +549,9 @@ class DownloadManager {
       } else {
         // 浏览器端兜底处理
         if (!strategy.downloadUrl) throw new Error("Download URL missing");
+        if (strategy.isLocalSource) {
+          throw new Error("无法从本地缓存下载，请激活一个解锁服务器");
+        }
         saveAs(strategy.downloadUrl, config.fileName + "." + config.fileType);
         dataStore.removeDownloadingSong(strategy.id);
         window.$message.success(`${strategy.name} ${trSetting("下载完成")}`);

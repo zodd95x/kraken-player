@@ -37,6 +37,7 @@ declare module 'vue' {
     ExcludeComment: typeof import('./src/components/Modal/Setting/ExcludeComment.vue')['default']
     ExcludeLyrics: typeof import('./src/components/Modal/Setting/ExcludeLyrics.vue')['default']
     FontManager: typeof import('./src/components/Modal/Setting/FontManager.vue')['default']
+    ForYouRail: typeof import('./src/components/Home/ForYouRail.vue')['default']
     FullPlayer: typeof import('./src/components/Player/FullPlayer.vue')['default']
     FullPlayerMobile: typeof import('./src/components/Player/FullPlayerMobile.vue')['default']
     FullscreenPlayerManager: typeof import('./src/components/Modal/Setting/FullscreenPlayerManager.vue')['default']
@@ -64,7 +65,6 @@ declare module 'vue' {
     NAlert: typeof import('naive-ui')['NAlert']
     Nav: typeof import('./src/components/Layout/Nav.vue')['default']
     NAvatar: typeof import('naive-ui')['NAvatar']
-    NBackTop: typeof import('naive-ui')['NBackTop']
     NBadge: typeof import('naive-ui')['NBadge']
     NButton: typeof import('naive-ui')['NButton']
     NCard: typeof import('naive-ui')['NCard']
@@ -186,5 +186,6 @@ declare module 'vue' {
     User: typeof import('./src/components/Layout/User.vue')['default']
     UserAgreement: typeof import('./src/components/Modal/UserAgreement.vue')['default']
     VirtualScroll: typeof import('./src/components/UI/VirtualScroll.vue')['default']
+    WaveformProgress: typeof import('./src/components/Player/PlayerComponents/WaveformProgress.vue')['default']
   }
 }

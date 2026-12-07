@@ -1,7 +1,7 @@
 import type { SongMetadata } from "@native/tools";
 import { app, BrowserWindow } from "electron";
 import { createWriteStream } from "node:fs";
-import { mkdir, access, writeFile, readFile, rename, unlink } from "node:fs/promises";
+import { mkdir, access, writeFile, readFile, rename, unlink, copyFile, open, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -66,6 +66,71 @@ async function downloadWithNodeFetch(
   await pipeline(nodeReadable, fileStream, { signal });
 }
 
+/**
+ * Détecte si la "source" du téléchargement est en réalité un fichier local
+ * (cache du lecteur, drama, etc.) plutôt qu'une URL distante.
+ *
+ * Le fallback cache de `DownloadManager` renvoie un chemin Windows comme
+ * `C:\...\DataCache\music\12345_standard.sc`. Passé tel quel au téléchargeur
+ * natif reqwest, il produit `builder error for url (...)`. On le repère ici
+ * pour copier le fichier au lieu de tenter une requête HTTP.
+ *
+ * @returns le chemin local normalisé, ou null si c'est une vraie URL distante.
+ */
+const resolveLocalSource = (url: string): string | null => {
+  if (!url) return null;
+  let candidate = url.trim();
+  if (!candidate) return null;
+
+  // URL file:// -> chemin local
+  if (candidate.startsWith("file://")) {
+    candidate = decodeURIComponent(candidate.slice("file://".length));
+    // file:///C:/... => /C:/... : on retire le slash avant la lettre de lecteur
+    if (/^\/[a-zA-Z]:[\\/]/.test(candidate)) candidate = candidate.slice(1);
+    return candidate || null;
+  }
+
+  // URL distante (http, https, data, blob, ...) : on laisse le réseau s'en charger
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) return null;
+
+  // URL protocol-relative (//cdn.example.com/...) : distante aussi
+  if (candidate.startsWith("//")) return null;
+
+  // Chemin Windows (C:\...) ou UNC (\\serveur\partage)
+  if (/^[a-zA-Z]:[\\/]/.test(candidate) || /^\\\\/.test(candidate)) return candidate;
+
+  // Chemin absolu POSIX (macOS / Linux)
+  if (candidate.startsWith("/")) return candidate;
+
+  return null;
+};
+
+/** Devine l'extension audio à partir des premiers octets du fichier. */
+const sniffAudioExtension = async (filePath: string): Promise<string | null> => {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(filePath, "r");
+    const buf = Buffer.alloc(12);
+    const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
+    if (bytesRead < 4) return null;
+
+    const head = buf.subarray(0, 4).toString("latin1");
+    if (head.startsWith("ID3")) return "mp3";
+    if (head === "fLaC") return "flac";
+    if (head === "OggS") return "ogg";
+    if (head === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WAVE") return "wav";
+    // Trames MPEG (MP3) sans tag ID3
+    if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return "mp3";
+    // MP4 / M4A : 'ftyp' à l'offset 4
+    if (buf.subarray(4, 8).toString("latin1") === "ftyp") return "m4a";
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+};
+
 export class DownloadService {
   /** 存储活动下载任务：ID -> DownloadTask 实例 */
   private activeDownloads = new Map<number, any>();
@@ -95,6 +160,7 @@ export class DownloadService {
       threadCount?: number;
       referer?: string;
       enableDownloadHttp2?: boolean;
+      isLocalSource?: boolean;
     } = {
       fileName: "未知文件名",
       fileType: "mp3",
@@ -108,7 +174,7 @@ export class DownloadService {
       // 获取配置
       const {
         fileName,
-        fileType,
+        fileType: optionFileType,
         path,
         lyric,
         albumArtists,
@@ -118,7 +184,19 @@ export class DownloadService {
         songData,
         skipIfExist,
         referer,
+        isLocalSource,
       } = options;
+      // 源可能是本地缓存文件（DownloadManager 的兜底），而不是真正的 URL。
+      // 在这种情况下，我们直接复制文件，避免 reqwest 因无法解析路径而报错。
+      const localSource = isLocalSource
+        ? resolveLocalSource(url) || url.trim()
+        : resolveLocalSource(url);
+      // 本地缓存文件的扩展名不可靠（.sc），按内容嗅探真实音频格式。
+      let fileType = optionFileType;
+      if (localSource) {
+        const sniffed = await sniffAudioExtension(localSource);
+        if (sniffed) fileType = sniffed;
+      }
       // 规范化路径
       const downloadPath = resolve(path);
       // 检查文件夹是否存在，不存在则自动递归创建
@@ -228,7 +306,20 @@ export class DownloadService {
       const abortController = new AbortController();
 
       try {
-        if (tools) {
+        if (localSource) {
+          // 本地缓存：直接复制，别把路径当 URL 交给 reqwest。
+          try {
+            await access(localSource);
+          } catch {
+            throw new Error("缓存文件已失效，请重新获取音源");
+          }
+          const size = await stat(localSource).catch(() => null);
+          if (!size || size.size < 1024) {
+            throw new Error("缓存文件无效或为空");
+          }
+          ipcLog.info(`📁 Copie depuis le cache local: ${localSource} -> ${tempFilePath}`);
+          await copyFile(localSource, tempFilePath);
+        } else if (tools) {
           // 创建原生下载任务
           const task = new tools.DownloadTask();
           this.activeDownloads.set(downloadId, task);
